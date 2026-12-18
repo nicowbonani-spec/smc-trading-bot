@@ -140,3 +140,8 @@ def test_gap_periods_and_pass_rules():
                                           pd.Timestamp("2024-01-16 10:07", tz="UTC"))]
     rep = gap_report(m1, "EURUSD")
     assert rep.passed() and rep.usable_with_mask()
+
+
+def test_day_after_thanksgiving():
+    from smcbot.data.calendar import us_holidays
+    assert date(2024, 11, 29) in us_holidays(2024)
