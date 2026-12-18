@@ -71,12 +71,12 @@ def test_d1_starts_at_17_new_york():
 
 
 def test_gap_report_finds_hole_and_ignores_weekend():
-    # Monday-Tuesday with a 30-minute hole
-    m1 = _bid_ask(datetime(2024, 1, 15, 0, 0, tzinfo=UTC), 2 * 24 * 60)
+    # Tuesday-Wednesday with a 30-minute hole
+    m1 = _bid_ask(datetime(2024, 1, 16, 0, 0, tzinfo=UTC), 2 * 24 * 60)
     m1 = m1.drop(m1.index[600:630])
     rep = gap_report(m1, "EURUSD")
     assert rep.missing_minutes == 30
-    assert rep.long_gaps == [(pd.Timestamp("2024-01-15 10:00", tz="UTC"), 30)]
+    assert rep.long_gaps == [(pd.Timestamp("2024-01-16 10:00", tz="UTC"), 30)]
     # Friday 17:00 NY to Sunday 17:00 NY is not a gap
     wk = _bid_ask(datetime(2024, 1, 19, 12, 0, tzinfo=UTC), 60 * 10)
     wk = wk[(wk.index < "2024-01-19 22:00")]
@@ -114,3 +114,29 @@ def test_nfp_alignment_detects_shift():
     shifted = good.copy()
     shifted.index = shifted.index + pd.Timedelta(hours=1)
     assert not nfp_alignment(shifted, start, end).passed()
+
+
+def test_us_holidays():
+    from smcbot.data.calendar import good_friday, us_holidays
+    h = us_holidays(2024)
+    assert good_friday(2024) == date(2024, 3, 29)
+    assert date(2024, 5, 27) in h and date(2024, 7, 4) in h and date(2024, 6, 19) in h
+    assert date(2024, 1, 15) in h  # MLK
+    assert date(2021, 12, 24) in us_holidays(2021)  # Christmas observed on Friday
+
+
+def test_gold_holiday_early_close_not_a_gap():
+    # Memorial Day 2024: gold stops 13:00 New York (17:00 UTC), reopens 18:00 NY (22:00 UTC)
+    m1 = _bid_ask(datetime(2024, 5, 27, 12, 0, tzinfo=UTC), 14 * 60)
+    m1 = m1[~((m1.index >= "2024-05-27 17:00") & (m1.index < "2024-05-27 22:00"))]
+    assert gap_report(m1, "XAUUSD").missing_minutes == 0
+
+
+def test_gap_periods_and_pass_rules():
+    from smcbot.data.quality import gap_periods
+    m1 = _bid_ask(datetime(2024, 1, 16, 0, 0, tzinfo=UTC), 2 * 24 * 60)
+    m1 = m1.drop(m1.index[600:607])
+    assert gap_periods(m1, "EURUSD") == [(pd.Timestamp("2024-01-16 10:00", tz="UTC"),
+                                          pd.Timestamp("2024-01-16 10:07", tz="UTC"))]
+    rep = gap_report(m1, "EURUSD")
+    assert rep.passed() and rep.usable_with_mask()

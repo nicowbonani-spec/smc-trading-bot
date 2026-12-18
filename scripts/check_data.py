@@ -22,18 +22,23 @@ def main() -> None:
     ap.add_argument("--report", type=Path, default=Path("reports/data_quality.md"))
     args = ap.parse_args()
 
-    lines = ["# Data quality report", "", "| Symbol | Year | Coverage | Missing min | Gaps > 60 min | Result |",
+    lines = ["# Data quality report", "", "| Symbol | Year | Coverage | Missing min | Gaps > 60 min (excl. holidays) | Result |",
              "| --- | --- | --- | --- | --- | --- |"]
     all_ok = True
     for sym_dir in sorted((args.data_dir / "m1").iterdir()):
         for f in sorted(sym_dir.glob("*.parquet")):
             m1 = pd.read_parquet(f)
             rep = gap_report(m1, sym_dir.name)
-            big = [g for g in rep.long_gaps if g[1] > 60]
-            ok = rep.passed()
-            all_ok &= ok
+            big = rep.big_gaps()
+            if rep.passed():
+                result = "clean"
+            elif rep.usable_with_mask():
+                result = "use with gap mask"
+            else:
+                result = "FAIL"
+                all_ok = False
             lines.append(f"| {sym_dir.name} | {f.stem} | {rep.coverage:.2%} | {rep.missing_minutes:,} | "
-                         f"{len(big)} | {'pass' if ok else 'FAIL'} |")
+                         f"{len(big)} | {result} |")
             for start, mins in big[:5]:
                 lines.append(f"|  |  | gap at {start:%Y-%m-%d %H:%M} UTC | {mins} min |  |  |")
 
