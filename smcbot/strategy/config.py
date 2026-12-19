@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 class StrategyConfig:
     name: str = "baseline"
     bias: str = "none"            # none | h1_ema50 | h4_structure
-    entry: str = "fvg_edge"       # fvg_edge | fvg_mid | order_block
+    entry: str = "fvg_edge"       # fvg_edge | fvg_mid | order_block | sweep_close
     exit_style: str = "A"         # A: 50% at next liquidity + breakeven | B: fixed 2R
 
     swing_n_m15: int = 3
@@ -29,6 +29,9 @@ class StrategyConfig:
     target_fallback_rr: float | None = 2.0    # if no liquidity >= min_rr away, use this fixed R target
     h1_swing_n: int = 3
     h1_swing_lookback: int = 120          # H1 candles (5 days)
+    # Redesign ideas (19 Dec 2026):
+    structure_tf: str = "M15"             # M15 | H1: timeframe of swings, sweeps, BOS and ATR
+    sessions: tuple = ("london", "new_york")   # london | new_york | day
 
 
 BASELINE = StrategyConfig()
@@ -56,3 +59,20 @@ RUNS = [
 # Spec v2 (19 Dec 2026, after phase 3 failed): v1.1 plus the H1 EMA50 bias as
 # a fixed rule. Tested once, unchanged, on pairs whose data was never used.
 SPEC_V2 = replace(BASELINE, name="spec_v2", bias="h1_ema50")
+
+
+# Redesign ideas, fixed 19 Dec 2026 before any run (Nico: "test all 3").
+# All start from v1.1 without bias; each changes one idea.
+IDEAS = [
+    # 1. Bigger timeframe: the same setup on H1, one window 07:00-17:00 London,
+    #    levels = Asian range + previous day; orders live 4 hours.
+    replace(BASELINE, name="idea1_h1_structure", structure_tf="H1", sessions=("day",),
+            order_expiry_minutes=240),
+    # 2. Fewer, stronger setups: London only, the breach candle itself must
+    #    close back, displacement body > 1.5x ATR, FVG >= 0.3x ATR.
+    replace(BASELINE, name="idea2_a_plus_london", sessions=("london",), sweep_close_back_candles=1,
+            displacement_body_atr=1.5, fvg_min_atr=0.3),
+    # 3. Sweep as the signal, different entry: enter right at the close of the
+    #    candle that closes back (no BOS, no FVG); same stop and targets.
+    replace(BASELINE, name="idea3_sweep_reversal", entry="sweep_close"),
+]

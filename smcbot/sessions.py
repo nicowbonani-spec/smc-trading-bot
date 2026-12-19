@@ -33,6 +33,10 @@ class Window:
 LONDON_ENTRY = Window("london_entry", LONDON, time(7, 0), time(11, 0))
 NY_ENTRY = Window("ny_entry", NEW_YORK, time(8, 30), time(11, 30))
 
+# Idea 1 (H1 structure): one long entry window per day, London open to about
+# noon New York.
+DAY_ENTRY = Window("day_entry", LONDON, time(7, 0), time(17, 0))
+
 # Liquidity ranges (spec v1, "Definitions")
 ASIAN_RANGE = Window("asian_range", LONDON, time(0, 0), time(6, 0))
 LONDON_RANGE = Window("london_range", LONDON, time(7, 0), time(12, 0))

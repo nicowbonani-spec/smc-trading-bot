@@ -34,7 +34,7 @@ def run_instrument(symbol: str, m1: pd.DataFrame, config: StrategyConfig = BASEL
                    news: list[pd.Timestamp] | None = None, cost_mult: float = 1.0,
                    start=None, end=None) -> pd.DataFrame:
     """All setups for one instrument with their simulated outcome (before portfolio rules)."""
-    m15 = resample(m1, "M15")
+    m15 = resample(m1, config.structure_tf)
     setups = detect(symbol, m15, config, news, start, end)
     bars = Bars(m1)
     gaps = gap_periods(m1, symbol)

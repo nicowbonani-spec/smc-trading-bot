@@ -178,3 +178,36 @@ def test_extended_pool_finds_last_week_low():
     cfg = next(c for c in COUNT_VARIANTS if c.name == "fix2_extended_targets")
     (s,) = _setups(df, cfg)
     assert s.skip_reason is None and s.tp1 == pytest.approx(1.0900)
+
+
+def test_idea3_enters_at_the_close_of_the_sweep_candle():
+    from smcbot.strategy.config import IDEAS
+    cfg = IDEAS[2]
+    (s,) = _setups(london_short_scenario(), cfg)
+    assert s.skip_reason is None and s.side == -1
+    assert s.order_time == pd.Timestamp("2024-03-05 08:00", tz="UTC")     # close of the 07:45 sweep candle
+    assert s.entry == pytest.approx(1.1001 - 1.5 * 0.0001)
+    assert s.sl > 1.1006 and s.tp1 < s.entry
+
+
+def test_idea2_needs_close_back_on_the_breach_candle_and_bigger_displacement():
+    from smcbot.strategy.config import IDEAS
+    cfg = IDEAS[1]
+    assert cfg.sessions == ("london",) and cfg.sweep_close_back_candles == 1
+    # the scenario's displacement body (15 pips) vs ATR decides; it must not crash
+    _setups(london_short_scenario(), cfg)
+
+
+def test_idea1_runs_on_h1_candles():
+    from smcbot.data.candles import resample
+    from smcbot.strategy.config import IDEAS
+    from smcbot.strategy.detector import detect
+    h1 = resample(london_short_scenario(), "H1")
+    out = detect("EURUSD", h1, IDEAS[0])
+    assert all(s.session == "day" for s in out)
+
+
+def test_ideas_change_one_thing_each_and_have_no_bias():
+    from smcbot.strategy.config import BASELINE, IDEAS
+    assert [c.name for c in IDEAS] == ["idea1_h1_structure", "idea2_a_plus_london", "idea3_sweep_reversal"]
+    assert all(c.bias == "none" and c.target_pool == BASELINE.target_pool for c in IDEAS)

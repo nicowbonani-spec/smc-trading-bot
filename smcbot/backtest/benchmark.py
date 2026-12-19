@@ -14,15 +14,15 @@ from datetime import date, timedelta
 import numpy as np
 import pandas as pd
 
-from ..sessions import LONDON_ENTRY, NY_ENTRY
+from ..sessions import DAY_ENTRY, LONDON_ENTRY, NY_ENTRY
 from ..strategy.indicators import atr as atr_fn
 from .costs import Costs
 from .fills import Bars, simulate
 
-WINDOWS = {"london": LONDON_ENTRY, "new_york": NY_ENTRY}
+WINDOWS = {"london": LONDON_ENTRY, "new_york": NY_ENTRY, "day": DAY_ENTRY}
 
 
-def random_trades(real: pd.DataFrame, m1: pd.DataFrame, m15: pd.DataFrame, costs: Costs,
+def random_trades(real: pd.DataFrame, m1: pd.DataFrame, m15: pd.DataFrame, costs: Costs,  # m15 = structure frame
                   exit_style: str = "A", fixed_rr: float = 2.0, seed: int = 0) -> pd.DataFrame:
     rng = random.Random(seed)
     bars = Bars(m1)

@@ -33,7 +33,7 @@ import numpy as np
 import pandas as pd
 
 from ..data.candles import resample
-from ..sessions import ASIAN_RANGE, LONDON_ENTRY, LONDON_RANGE, NY_ENTRY, Window
+from ..sessions import ASIAN_RANGE, DAY_ENTRY, LONDON_ENTRY, LONDON_RANGE, NY_ENTRY, Window
 from ..timeutil import NEW_YORK
 from .config import BASELINE, StrategyConfig
 from .indicators import atr as atr_fn
@@ -45,7 +45,9 @@ M15 = pd.Timedelta(minutes=15)
 SESSIONS = {
     "london": (LONDON_ENTRY, ASIAN_RANGE, "asian"),
     "new_york": (NY_ENTRY, LONDON_RANGE, "london"),
+    "day": (DAY_ENTRY, ASIAN_RANGE, "asian"),
 }
+TF = {"M15": pd.Timedelta(minutes=15), "H1": pd.Timedelta(hours=1)}
 
 
 @dataclass
@@ -155,6 +157,7 @@ class Detector:
     def __init__(self, symbol: str, m15: pd.DataFrame, config: StrategyConfig = BASELINE,
                  news: list[pd.Timestamp] | None = None):
         self.symbol, self.cfg = symbol, config
+        self.bar = TF[config.structure_tf]   # "m15" below is the structure frame (M15 or H1)
         self.m15 = m15
         self.t = m15.index
         self.tn = self.t.as_unit("ns").asi8
@@ -186,7 +189,7 @@ class Detector:
         return int(np.searchsorted(self.tn, pd.Timestamp(ts).value, side="left"))
 
     def _close_time(self, i: int) -> pd.Timestamp:
-        return self.t[i] + M15
+        return self.t[i] + self.bar
 
     def _levels(self, day: date, session: str) -> list[Level] | None:
         entry_win, range_win, range_name = SESSIONS[session]
@@ -238,7 +241,7 @@ class Detector:
 
     def _extended_pool(self, want_high: bool, t: int) -> list[float]:
         """H1 swings of the last days that price has not traded through, and last week's high / low."""
-        now = (self.t[t] + M15).value
+        now = (self.t[t] + self.bar).value
         out: list[float] = []
         last = int(np.searchsorted(self.h1_close, now, side="right")) - 1     # last closed H1 candle
         n = self.cfg.h1_swing_n
@@ -279,7 +282,7 @@ class Detector:
         day = first
         while day <= last:
             if day.weekday() < 5:
-                for session in SESSIONS:
+                for session in self.cfg.sessions:
                     out.extend(self.run_session(day, session))
             day += timedelta(days=1)
         return out
@@ -300,6 +303,14 @@ class Detector:
                 i += 1
                 continue
             lv, s, extreme = found
+            if cfg.entry == "sweep_close":
+                setup, resume = self._sweep_order(day, session, lv, i, s, extreme, levels, w1), s + 1
+                if setup is not None:
+                    results.append(setup)
+                    if setup.skip_reason is None:
+                        return results
+                i = max(resume, i + 1)
+                continue
             setup, resume = self._after_sweep(day, session, lv, i, s, extreme, levels, w1)
             if setup is not None:
                 results.append(setup)
@@ -395,6 +406,31 @@ class Detector:
         if setup.risk <= 0:
             setup.skip_reason = "bad_stop"
             return setup
+        return self._targets_and_filters(setup, side, k, levels)
+
+    def _sweep_order(self, day, session, lv, breach, s, extreme, levels, w1) -> Setup | None:
+        """Idea 3: enter at the close of the candle that closed back inside."""
+        cfg = self.cfg
+        side = -1 if lv.is_high else 1
+        order_time = self._close_time(s)
+        if order_time >= pd.Timestamp(w1):
+            return None
+        a, spread = float(self.atr[s]), float(self.spread[s])
+        # marketable limit: 1.5 spreads past the bid close, so it fills at once
+        # and pays half a spread extra as slippage.
+        entry = float(self.c[s] + side * 1.5 * spread)
+        sl = extreme - side * (cfg.sl_buffer_atr * a + spread)
+        expiry = min(order_time + self.bar, pd.Timestamp(w1))
+        setup = Setup(self.symbol, session, day, side, lv.name, lv.price, self.t[breach], self.t[s], extreme,
+                      self.t[s], float("nan"), entry, entry, order_time, expiry, entry, float(sl), None, None, a, spread)
+        if setup.risk <= 0 or side * (entry - sl) <= 0:
+            setup.skip_reason = "bad_stop"
+            return setup
+        return self._targets_and_filters(setup, side, s, levels)
+
+    def _targets_and_filters(self, setup: Setup, side: int, k: int, levels) -> Setup:
+        cfg = self.cfg
+        order_time = setup.order_time
         pool = sorted({p for p in self._target_pool(side, k, levels) if side * (p - setup.entry) > 0},
                       key=lambda p: side * (p - setup.entry))
         far = [p for p in pool if side * (p - setup.entry) >= cfg.min_rr * setup.risk]
