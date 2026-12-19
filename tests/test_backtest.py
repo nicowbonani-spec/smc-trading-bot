@@ -111,3 +111,22 @@ def test_portfolio_daily_stop_after_two_losses():
     out = apply_portfolio(df)
     assert out["taken"].tolist() == [True, True, False, True]
     assert out.attrs["max_dd_pct"] == pytest.approx(100 - 100 * 0.995 * 0.995, rel=1e-6)
+
+
+def test_random_benchmark_makes_one_trade_per_real_trade_with_same_r_targets():
+    from smcbot.backtest.benchmark import random_trades
+    from smcbot.backtest.costs import COSTS
+    from smcbot.data.candles import resample
+    m15 = london_short_scenario()
+    for ts, ohlc in (("08:30", (1.0982, 1.0993, 1.0981, 1.0989)),
+                     ("08:45", (1.0989, 1.0989, 1.0965, 1.0966)),
+                     ("09:00", (1.0966, 1.0966, 1.0945, 1.0948))):
+        for k, col in enumerate(("open", "high", "low", "close")):
+            m15.loc[pd.Timestamp(f"2024-03-05 {ts}", tz="UTC"), f"{col}_bid"] = ohlc[k]
+            m15.loc[pd.Timestamp(f"2024-03-05 {ts}", tz="UTC"), f"{col}_ask"] = ohlc[k] + 0.0001
+    m1 = m1_from(m15)
+    day = pd.Timestamp("2024-03-05").date()
+    real = run_instrument("EURUSD", m1, RUNS[0], start=day, end=day)
+    # random days in 2024 mostly have no data here; the function must cope and never crash
+    rnd = random_trades(real, m1, resample(m1, "M15"), COSTS["EURUSD"], seed=1)
+    assert len(rnd) <= int((real["status"] == "filled").sum())

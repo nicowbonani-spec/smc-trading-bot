@@ -13,7 +13,7 @@ import pandas as pd
 
 from ..strategy.detector import Setup
 
-CANDLES_BEFORE = 48      # 12 hours of M15 candles up to the order
+CANDLES_BEFORE = 96      # 24 hours of M15 candles up to the order, so previous-day levels are visible
 IN_SAMPLE_END = pd.Timestamp("2024-01-01", tz="UTC")
 
 
