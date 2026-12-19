@@ -24,9 +24,22 @@ class StrategyConfig:
     fixed_rr: float = 2.0                 # exit style B
     target_swing_lookback: int = 96       # M15 candles (one day) of swings used as targets
     news_window_minutes: int = 15
+    # Trade-count fixes under discussion (19 Dec 2026), decided before any profit test:
+    target_pool: str = "session"          # session | extended (adds H1 swings of 5 days, previous week H/L)
+    target_fallback_rr: float | None = None   # if no liquidity >= min_rr away, use this fixed R target
+    h1_swing_n: int = 3
+    h1_swing_lookback: int = 120          # H1 candles (5 days)
 
 
 BASELINE = StrategyConfig()
+
+# Candidate fixes for the low trade count, compared by setup counts only.
+COUNT_VARIANTS = [
+    BASELINE,
+    replace(BASELINE, name="fix1_fallback_2r", target_fallback_rr=2.0),
+    replace(BASELINE, name="fix2_extended_targets", target_pool="extended"),
+    replace(BASELINE, name="fix1_and_fix2", target_pool="extended", target_fallback_rr=2.0),
+]
 
 # Spec v1: the baseline plus 5 variants, each changing one thing. 6 runs, no more.
 RUNS = [

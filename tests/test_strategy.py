@@ -148,3 +148,30 @@ def test_six_runs_change_one_thing_each():
     for cfg in RUNS[1:]:
         diffs = [f for f in ("bias", "entry", "exit_style") if getattr(cfg, f) != getattr(base, f)]
         assert len(diffs) == 1
+
+
+def _no_deep_prev_low(df):
+    mon = pd.Timestamp("2024-03-04 10:00", tz="UTC")
+    df.loc[mon, "low_bid"], df.loc[mon, "low_ask"] = 1.0997, 1.0998
+    return df
+
+
+def test_fallback_target_uses_fixed_2r_when_no_liquidity_is_far_enough():
+    from smcbot.strategy.config import COUNT_VARIANTS
+    cfg = next(c for c in COUNT_VARIANTS if c.name == "fix1_fallback_2r")
+    (s,) = _setups(_no_deep_prev_low(london_short_scenario()), cfg)
+    assert s.skip_reason is None and s.target_kind == "fixed_rr"
+    assert s.tp1 == pytest.approx(s.entry - 2.0 * s.risk) and s.tp2 is None
+
+
+def test_extended_pool_finds_last_week_low():
+    from smcbot.strategy.config import COUNT_VARIANTS
+    df = _no_deep_prev_low(london_short_scenario())
+    # add a previous week (Mon 26 Feb - Fri 1 Mar 2024) with a low at 1.0900
+    prev = frame(flat(4 * 24 * 5), pd.Timestamp("2024-02-25 22:00", tz="UTC"))
+    prev.iloc[200, prev.columns.get_loc("low_bid")] = 1.0900
+    prev.iloc[200, prev.columns.get_loc("low_ask")] = 1.0901
+    df = pd.concat([prev[prev.index < df.index[0]], df])
+    cfg = next(c for c in COUNT_VARIANTS if c.name == "fix2_extended_targets")
+    (s,) = _setups(df, cfg)
+    assert s.skip_reason is None and s.tp1 == pytest.approx(1.0900)

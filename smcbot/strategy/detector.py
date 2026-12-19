@@ -81,6 +81,7 @@ class Setup:
     spread: float
     skip_reason: str | None = None
     bias_value: int | None = None
+    target_kind: str = "liquidity"   # liquidity | fixed_rr
 
     @property
     def risk(self) -> float:
@@ -168,6 +169,14 @@ class Detector:
         self.last_sh, _ = last_confirmed(self.h, self.sh, n)
         self.last_sl, _ = last_confirmed(self.l, self.sl, n)
         self.d1 = resample(m15, "D1") if len(m15) else m15
+        if config.target_pool == "extended" and len(m15):
+            h1 = resample(m15, "H1")
+            self.h1_close = (h1.index + pd.Timedelta(hours=1)).as_unit("ns").asi8
+            self.h1_h = h1["high_bid"].to_numpy(float)
+            self.h1_l = h1["low_bid"].to_numpy(float)
+            self.h1_sh, self.h1_sl = swing_flags(self.h1_h, self.h1_l, config.h1_swing_n)
+            server_day = (self.d1.index.tz_convert(NEW_YORK) + pd.Timedelta(hours=7)).date
+            self.d1_week = np.array([d.isocalendar()[0] * 100 + d.isocalendar()[1] for d in server_day])
         self.bias = Bias(m15, config.bias) if len(m15) else None
         self.news = sorted(news or [])
 
@@ -223,7 +232,37 @@ class Detector:
                 pool.append(float(self.h[k]))
             if not want_high and self.l[after].min(initial=np.inf) >= self.l[k]:
                 pool.append(float(self.l[k]))
+        if self.cfg.target_pool == "extended":
+            pool += self._extended_pool(want_high, t)
         return pool
+
+    def _extended_pool(self, want_high: bool, t: int) -> list[float]:
+        """H1 swings of the last days that price has not traded through, and last week's high / low."""
+        now = (self.t[t] + M15).value
+        out: list[float] = []
+        last = int(np.searchsorted(self.h1_close, now, side="right")) - 1     # last closed H1 candle
+        n = self.cfg.h1_swing_n
+        if last >= 0:
+            lo_k = max(0, last - self.cfg.h1_swing_lookback)
+            flags = self.h1_sh if want_high else self.h1_sl
+            for k in np.flatnonzero(flags[lo_k:last - n + 1]) + lo_k:
+                after = slice(k + 1, last + 1)
+                if want_high and self.h1_h[after].max(initial=-np.inf) <= self.h1_h[k]:
+                    out.append(float(self.h1_h[k]))
+                if not want_high and self.h1_l[after].min(initial=np.inf) >= self.h1_l[k]:
+                    out.append(float(self.h1_l[k]))
+        d1 = self.d1.index.as_unit("ns").asi8
+        cur = int(np.searchsorted(d1, now, side="right")) - 1
+        if cur >= 1:
+            wk = self.d1_week[cur]
+            prev = np.flatnonzero(self.d1_week[:cur] < wk)
+            if len(prev):
+                pw = self.d1_week[prev[-1]]
+                days = np.flatnonzero(self.d1_week == pw)
+                col = "high_bid" if want_high else "low_bid"
+                vals = self.d1[col].to_numpy()[days]
+                out.append(float(vals.max() if want_high else vals.min()))
+        return out
 
     def _near_news(self, ts: pd.Timestamp) -> bool:
         w = pd.Timedelta(minutes=self.cfg.news_window_minutes)
@@ -359,12 +398,17 @@ class Detector:
         pool = sorted({p for p in self._target_pool(side, k, levels) if side * (p - setup.entry) > 0},
                       key=lambda p: side * (p - setup.entry))
         far = [p for p in pool if side * (p - setup.entry) >= cfg.min_rr * setup.risk]
-        if not far:
+        if far:
+            setup.tp1 = far[0]
+            beyond = [p for p in far if side * (p - setup.tp1) > 0]
+            setup.tp2 = beyond[0] if beyond else None
+        elif cfg.target_fallback_rr:
+            setup.tp1 = setup.entry + side * cfg.target_fallback_rr * setup.risk
+            setup.tp2 = None
+            setup.target_kind = "fixed_rr"
+        else:
             setup.skip_reason = "no_target_1_5r"
             return setup
-        setup.tp1 = far[0]
-        beyond = [p for p in far if side * (p - setup.tp1) > 0]
-        setup.tp2 = beyond[0] if beyond else None
         ok, bv = self.bias.allows(side, order_time) if self.bias else (True, 0)
         setup.bias_value = bv
         if not ok:
