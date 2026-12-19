@@ -1,0 +1,39 @@
+"""Strategy settings. The defaults are the baseline from spec v1."""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+
+
+@dataclass(frozen=True)
+class StrategyConfig:
+    name: str = "baseline"
+    bias: str = "none"            # none | h1_ema50 | h4_structure
+    entry: str = "fvg_edge"       # fvg_edge | fvg_mid | order_block
+    exit_style: str = "A"         # A: 50% at next liquidity + breakeven | B: fixed 2R
+
+    swing_n_m15: int = 3
+    atr_n: int = 14
+    sweep_close_back_candles: int = 2     # breach candle + 1 more
+    sweep_max_depth_atr: float = 1.5
+    bos_within_candles: int = 8
+    displacement_body_atr: float = 1.0
+    fvg_min_atr: float = 0.1
+    order_expiry_minutes: int = 60        # 12 M5 candles
+    sl_buffer_atr: float = 0.2
+    min_rr: float = 1.5
+    fixed_rr: float = 2.0                 # exit style B
+    target_swing_lookback: int = 96       # M15 candles (one day) of swings used as targets
+    news_window_minutes: int = 15
+
+
+BASELINE = StrategyConfig()
+
+# Spec v1: the baseline plus 5 variants, each changing one thing. 6 runs, no more.
+RUNS = [
+    BASELINE,
+    replace(BASELINE, name="bias_h1_ema50", bias="h1_ema50"),
+    replace(BASELINE, name="bias_h4_structure", bias="h4_structure"),
+    replace(BASELINE, name="entry_fvg_mid", entry="fvg_mid"),
+    replace(BASELINE, name="entry_order_block", entry="order_block"),
+    replace(BASELINE, name="exit_fixed_2r", exit_style="B"),
+]

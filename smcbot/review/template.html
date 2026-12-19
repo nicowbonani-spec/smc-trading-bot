@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Setup-Review</title>
+<meta name="claude:search" content="A review tool for trading setups found by a bot. Each setup shows a candlestick chart with the swept level, break of structure, fair value gap, entry, stop and target, and the reviewer taps take or skip with optional reasons. Progress and agreement rate are shown at the top. Like a flashcard or labelling tool for chart patterns.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#221f1c);--ink:light-dark(#1a1817,#efe9e3);--soft:light-dark(#6a625b,#a99f96);--line:light-dark(#d3cdc5,#3a3531);--up:light-dark(#0d7680,#4fb3bc);--dn:light-dark(#c8371e,#ef6a50);--acc:light-dark(#c8371e,#ef6a50);--zone:light-dark(rgba(13,118,128,.16),rgba(79,179,188,.2))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+header,main{max-width:1240px;margin:auto;padding:16px max(16px,3vw)}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding-bottom:0}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;font-weight:800}
+.sub{color:var(--soft);margin:4px 0 0;font-size:15px}
+.stats{display:flex;gap:18px;flex-wrap:wrap}
+.stat b{display:block;font-size:26px;font-weight:800;line-height:1.1}
+.stat span{font-size:13px;color:var(--soft)}
+.bar{height:6px;background:var(--line);border-radius:3px;margin-top:14px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink);width:0}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:12px;padding:16px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;margin-bottom:8px}
+.meta b{font-weight:800}
+.dir{font-weight:800}.dir.long{color:var(--up)}.dir.short{color:var(--dn)}
+svg{display:block;width:100%;height:min(62vh,560px);min-height:340px}
+svg text{font:12px "Schibsted Grotesk",system-ui,sans-serif;fill:var(--soft)}
+svg .lbl{font-size:12px;font-weight:600}
+h2{font-size:20px;margin:0 0 8px}
+p{margin:0 0 10px}
+.q{font-size:18px;font-weight:600;margin-bottom:12px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font:inherit;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;padding:8px 12px}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.take.on{background:var(--up);border-color:var(--up);color:#fff}
+.skip.on{background:var(--dn);border-color:var(--dn);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.chip{min-height:40px;font-size:14px;border-width:1px;border-radius:99px}
+.chip.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--panel);color:var(--ink);min-height:70px}
+.nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.saved{font-size:13px;color:var(--soft);min-height:20px;margin-top:6px}
+.help{font-size:14px;color:var(--soft)}
+.help b{color:var(--ink)}
+.dots{display:flex;flex-wrap:wrap;gap:4px;margin-top:12px}
+.dot{width:26px;height:26px;min-height:0;padding:0;border-radius:6px;font-size:12px;border-width:1px}
+.dot.t{background:var(--up);color:#fff;border-color:var(--up)}.dot.s{background:var(--dn);color:#fff;border-color:var(--dn)}
+.dot.cur{outline:2px solid var(--ink);outline-offset:1px}
+</style></head><body>
+<header>
+<div><h1>Setup-Review</h1><p class="sub">Würdest du diese Trades so nehmen? Zufällige Setups aus 2019–2023, ohne Ergebnis.</p></div>
+<div class="stats">
+<div class="stat"><b id="done">0 / 0</b><span>bewertet</span></div>
+<div class="stat"><b id="agree">–</b><span>Übereinstimmung (Ziel 80 %)</span></div>
+</div>
+<div class="bar" style="flex-basis:100%"><i id="prog"></i></div>
+</header>
+<main>
+<section class="card">
+<div class="meta" id="meta"></div>
+<svg id="chart" role="img" aria-label="Kerzenchart des Setups"></svg>
+<p class="help">M15-Kerzen bis zum Moment, in dem der Bot die Limit-Order platziert. Zeiten in Schweizer Zeit.</p>
+</section>
+<aside class="card">
+<p class="q">Würdest du diesen Trade nehmen?</p>
+<div class="btns"><button class="take" id="take">Nehmen</button><button class="skip" id="skip">Auslassen</button></div>
+<div class="chips" id="chips"></div>
+<label for="note" class="help">Notiz (optional)</label>
+<textarea id="note" placeholder="Was siehst du anders?"></textarea>
+<div class="saved" id="saved"></div>
+<div class="nav"><button id="prev">← Zurück</button><button id="next">Weiter →</button></div>
+<div class="dots" id="dots"></div>
+<p class="help" style="margin-top:14px"><b>So liest du den Chart:</b> gestrichelt die Liquidität, die gesweept wurde; die Zone ist die FVG; dazu Einstieg, Stop und Ziel 1. Tasten: N = nehmen, A = auslassen, ← → blättern.</p>
+</aside>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>{
+const S=JSON.parse(document.getElementById('data').textContent);
+const LV={asian_high:'Asia-Hoch',asian_low:'Asia-Tief',london_high:'London-Hoch',london_low:'London-Tief',prev_day_high:'Vortageshoch',prev_day_low:'Vortagestief'};
+const SES={london:'London',new_york:'New York'};
+const REASONS=['Kein echter Sweep','Kein klarer BOS','FVG-Zone falsch','Stop zu eng/weit','Ziel unrealistisch','Gegen den Trend','Besseres Setup verpasst','Anderes'];
+const $=id=>document.getElementById(id);
+const fmtT=iso=>new Date(iso).toLocaleString('de-CH',{timeZone:'Europe/Zurich',weekday:'short',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const hm=iso=>new Date(iso).toLocaleTimeString('de-CH',{timeZone:'Europe/Zurich',hour:'2-digit',minute:'2-digit'});
+let R={};try{R=JSON.parse(localStorage.getItem('smc-review-v1')||'{}')}catch(e){}
+let cur=0,db=null;
+function local(){try{localStorage.setItem('smc-review-v1',JSON.stringify(R))}catch(e){}}
+function stats(){
+  const vals=S.map(s=>R[s.id]).filter(r=>r&&r.choice);
+  $('done').textContent=vals.length+' / '+S.length;
+  $('prog').style.width=(vals.length/S.length*100)+'%';
+  const t=vals.filter(r=>r.choice==='take').length;
+  $('agree').textContent=vals.length?Math.round(t/vals.length*100)+' %':'–';
+  $('dots').innerHTML=S.map((s,i)=>{const r=R[s.id];const c=r&&r.choice==='take'?'t':r&&r.choice==='skip'?'s':'';return `<button class="dot ${c} ${i===cur?'cur':''}" data-i="${i}" aria-label="Setup ${i+1}">${i+1}</button>`}).join('');
+}
+function chips(){
+  const r=R[S[cur].id]||{};const on=new Set(r.reasons||[]);
+  $('chips').innerHTML=REASONS.map(x=>`<button class="chip ${on.has(x)?'on':''}" data-r="${x}">${x}</button>`).join('');
+  $('chips').style.display=r.choice==='skip'?'flex':'none';
+}
+function show(){
+  const s=S[cur];const r=R[s.id]||{};
+  const m=$('meta');m.textContent='';
+  const add=(label,val,cls)=>{const d=document.createElement('span');d.append(label+' ');const b=document.createElement('b');b.textContent=val;if(cls)b.className=cls;d.append(b);m.append(d)};
+  add('Setup',(cur+1)+' von '+S.length);add('',s.symbol);add('',s.side>0?'Long':'Short','dir '+(s.side>0?'long':'short'));
+  add('Session',SES[s.session]||s.session);add('Order',fmtT(s.order_time));add('Liquidität',LV[s.level_name]||s.level_name);
+  if(s.rr1)add('Ziel 1',s.rr1.toFixed(1)+' R');
+  $('take').classList.toggle('on',r.choice==='take');$('skip').classList.toggle('on',r.choice==='skip');
+  $('note').value=r.note||'';$('saved').textContent=r.at?'Gespeichert '+new Date(r.at).toLocaleString('de-CH'):'';
+  chips();stats();draw();
+}
+function draw(){
+  const svg=$('chart');const W=svg.clientWidth||700,H=svg.clientHeight||420;
+  const s=S[cur];const narrow=W<560;const C=narrow?s.candles.slice(-32):s.candles;const d=s.digits;
+  const padR=narrow?92:Math.min(180,W*.3),padL=8,padT=18,padB=26;
+  const ys=[s.entry,s.sl,s.tp1,s.level,s.extreme,s.bos_swing,...C.flatMap(c=>[c[2],c[3]])].filter(v=>v!=null);
+  let lo=Math.min(...ys),hi=Math.max(...ys);const pad=(hi-lo)*.06||1e-4;lo-=pad;hi+=pad;
+  const y=v=>padT+(hi-v)/(hi-lo)*(H-padT-padB);
+  const cw=(W-padL-padR)/C.length;const x=i=>padL+cw*i+cw/2;
+  const col=c=>c[4]>=c[1]?'var(--up)':'var(--dn)';
+  let g='';
+  const zi=C.findIndex(c=>c[0]>=s.bos_time);
+  if(s.zone[0]!=null){const z0=Math.max(0,zi-1);g+=`<rect x="${x(z0)-cw/2}" y="${y(s.zone[1])}" width="${W-padR-(x(z0)-cw/2)}" height="${Math.max(2,y(s.zone[0])-y(s.zone[1]))}" fill="var(--zone)"/>`}
+  C.forEach((c,i)=>{g+=`<line x1="${x(i)}" x2="${x(i)}" y1="${y(c[2])}" y2="${y(c[3])}" stroke="${col(c)}" stroke-width="1.2"/>`;
+    const top=y(Math.max(c[1],c[4])),bh=Math.max(1,Math.abs(y(c[1])-y(c[4])));g+=`<rect x="${x(i)-cw*.35}" y="${top}" width="${cw*.7}" height="${bh}" fill="${col(c)}"/>`});
+  const labels=[];
+  const line=(v,name,stroke,dash,w)=>{if(v==null)return;g+=`<line x1="${padL}" x2="${W-padR+4}" y1="${y(v)}" y2="${y(v)}" stroke="${stroke}" stroke-width="${w||1.3}" ${dash?'stroke-dasharray="5 4"':''}/>`;labels.push([y(v),narrow?name:name+' '+v.toFixed(d),stroke])};
+  line(s.level,narrow?'Liquidität':(LV[s.level_name]||'Liquidität'),'var(--ink)',true);
+  line(s.extreme,narrow?'Extrem':'Sweep-Extrem','var(--soft)',true,1);
+  line(s.bos_swing,'BOS-Swing','var(--soft)',false,1);
+  line(s.entry,'Einstieg','var(--ink)',false,2);
+  line(s.sl,'Stop','var(--dn)',false,2);
+  line(s.tp1,'Ziel 1','var(--up)',false,2);
+  if(s.zone[0]!=null)labels.push([(y(s.zone[0])+y(s.zone[1]))/2,'FVG-Zone','var(--up)']);
+  labels.sort((a,b)=>a[0]-b[0]);for(let i=1;i<labels.length;i++)if(labels[i][0]-labels[i-1][0]<15)labels[i][0]=labels[i-1][0]+15;
+  labels.forEach(([yy,t,c])=>{g+=`<text class="lbl" x="${W-padR+8}" y="${yy+4}" style="fill:${c}">${t}</text>`});
+  const bi=C.findIndex(c=>c[0]>=s.breach_time);
+  const mark=(i,t)=>{if(i<0)return;const c=C[i];const up=s.side<0;g+=`<text x="${x(i)}" y="${up?y(c[2])-6:y(c[3])+14}" text-anchor="middle" class="lbl" style="fill:var(--ink)">${t}</text>`};
+  mark(bi,'Sweep');mark(zi,'BOS');
+  for(let i=4;i<C.length;i+=8)g+=`<text x="${x(i)}" y="${H-6}" text-anchor="middle">${hm(C[i][0])}</text>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;
+}
+async function save(){
+  const s=S[cur];const r=R[s.id]||{};r.at=Date.now();R[s.id]=r;local();stats();
+  $('saved').textContent='Gespeichert '+new Date(r.at).toLocaleString('de-CH');
+  if(db){try{await db.doc('reviews/'+s.id).set({choice:r.choice||null,reasons:r.reasons||[],note:r.note||'',at:r.at,symbol:s.symbol,order_time:s.order_time})}catch(e){$('saved').textContent='Nur auf diesem Gerät gespeichert (Online-Speicher nicht erreichbar)'}}
+}
+function choose(c){const s=S[cur];R[s.id]=Object.assign(R[s.id]||{},{choice:c});if(c==='take')R[s.id].reasons=[];show();save()}
+$('take').addEventListener('click',()=>choose('take'));
+$('skip').addEventListener('click',()=>choose('skip'));
+$('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const r=R[S[cur].id]||(R[S[cur].id]={});const set=new Set(r.reasons||[]);const k=b.dataset.r;set.has(k)?set.delete(k):set.add(k);r.reasons=[...set];chips();save()});
+let nt;$('note').addEventListener('input',e=>{const r=R[S[cur].id]||(R[S[cur].id]={});r.note=e.target.value;clearTimeout(nt);nt=setTimeout(save,700)});
+const go=i=>{cur=(i+S.length)%S.length;show()};
+$('prev').addEventListener('click',()=>go(cur-1));$('next').addEventListener('click',()=>go(cur+1));
+$('dots').addEventListener('click',e=>{const b=e.target.closest('.dot');if(b)go(+b.dataset.i)});
+addEventListener('keydown',e=>{if(e.target.tagName==='TEXTAREA')return;if(e.key==='ArrowRight')go(cur+1);else if(e.key==='ArrowLeft')go(cur-1);else if(e.key==='n'||e.key==='N')choose('take');else if(e.key==='a'||e.key==='A')choose('skip')});
+const ro=new ResizeObserver(draw);ro.observe($('chart'));
+addEventListener('claude:export',e=>e.detail.setRows('#dots',S.map((s,i)=>({Nr:String(i+1),Setup:s.id,Richtung:s.side>0?'Long':'Short',Entscheid:(R[s.id]||{}).choice==='take'?'Nehmen':(R[s.id]||{}).choice==='skip'?'Auslassen':'',Gründe:((R[s.id]||{}).reasons||[]).join(', '),Notiz:(R[s.id]||{}).note||''}))));
+const first=S.findIndex(s=>!(R[s.id]&&R[s.id].choice));cur=first<0?0:first;show();
+(async()=>{try{db=await window.claude?.use?.('db')}catch(e){db=null}
+  if(!db)return;
+  db.collection('reviews').onSnapshot(snap=>{let ch=false;snap.docs.forEach(d=>{const v=d.data();const mine=R[d.id];if(!mine||(v.at||0)>(mine.at||0)){R[d.id]={choice:v.choice,reasons:[...(v.reasons||[])],note:v.note||'',at:v.at};ch=true}});if(ch){local();show()}},()=>{});
+})();
+}</script>
+</body></html>

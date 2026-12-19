@@ -14,22 +14,46 @@ Planning documents:
 - Only closed candles. No peeking into the future.
 - Nothing trades with real money before the roadmap gates are passed.
 
-## Status: phase 1 (foundations)
+## Status
+
+Phase 1 (data and time zones): passed 18 Dec 2026. Data: HistData M1, 2019 to Nov 2026.
+
+Phase 2 (strategy core and Setup Review): in progress.
 
 | Part | File |
 | --- | --- |
 | Broker clock and time zones | `smcbot/timeutil.py` |
 | Sessions and liquidity windows | `smcbot/sessions.py` |
 | Instruments | `smcbot/data/instruments.py` |
-| History download (Dukascopy, M1 bid/ask) | `smcbot/data/dukascopy.py`, `scripts/download_history.py` |
+| HistData import, local store | `smcbot/data/histdata.py`, `smcbot/data/store.py` |
 | Resampling (M5, M15, H1, broker-aligned H4 and D1) | `smcbot/data/candles.py` |
 | Data checks for gate 1 | `smcbot/data/quality.py`, `scripts/check_data.py` |
+| News times for the news filter | `smcbot/data/news.py` |
+| Swings, FVG, ATR, EMA | `smcbot/strategy/structure.py`, `smcbot/strategy/indicators.py` |
+| Setup detector (sweep, BOS, FVG, order) | `smcbot/strategy/detector.py` |
+| The 6 pre-defined runs | `smcbot/strategy/config.py` |
+| Fills on M1, costs, risk manager, stats | `smcbot/backtest/` |
+| Setup Review page | `smcbot/review/`, `scripts/find_setups.py`, `scripts/build_review_page.py` |
+
+## How spec v1 is read in code
+
+Where the spec left room, the code makes one choice (also in the docstring of `detector.py`):
+
+- Sweep: the breach candle or the next one closes back across the level. Max depth 1.5x M15 ATR.
+- Each level is used once. A level already traded through before the session is spent.
+- Until the BOS, the sweep extreme follows new extremes; a close beyond it cancels the setup.
+- BOS: first candle within 8 candles that closes beyond the latest confirmed opposite swing with body > 1x ATR and an FVG >= 0.1x ATR around it. The order goes in at the close of the next candle, when the FVG is known.
+- First target: nearest opposite liquidity at least 1.5R away (session ranges, previous day, unbroken M15 swings of the last day). None: no trade. Second target: the next level beyond; none means the runner goes to breakeven or the time exit.
+- Fills: limit orders need a trade-through of one tick; stop wins if stop and target share a bar; no target on the fill bar.
+- News: only the US jobs report until a calendar file `data/news/events.csv` exists.
+- Spread filter: not testable on HistData (fixed spread); it lives in the live risk manager.
 
 ## Run
 
 ```
 pip install -r requirements.txt
 python -m pytest
-python scripts/download_history.py --start 2019-01-01 --end 2026-11-30
-python scripts/check_data.py
+python scripts/check_data.py            # gate 1
+python scripts/find_setups.py           # phase 2: setups 2019-2023, review sample
+python scripts/build_review_page.py     # reports/setup_review.html
 ```
