@@ -41,7 +41,7 @@ def choose(setups: list[Setup], n: int = 50, seed: int = 2026) -> list[Setup]:
 def package(s: Setup, m15: pd.DataFrame) -> dict:
     end = pd.Timestamp(s.order_time)
     win = m15[(m15.index < end)].tail(CANDLES_BEFORE)
-    digits = 2 if s.symbol == "XAUUSD" else 5
+    digits = 2 if s.symbol == "XAUUSD" else 3 if s.symbol.endswith("JPY") else 5
     r = lambda x: None if x is None or (isinstance(x, float) and np.isnan(x)) else round(float(x), digits)
     return {
         "id": setup_id(s),

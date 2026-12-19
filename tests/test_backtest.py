@@ -130,3 +130,21 @@ def test_random_benchmark_makes_one_trade_per_real_trade_with_same_r_targets():
     # random days in 2024 mostly have no data here; the function must cope and never crash
     rnd = random_trades(real, m1, resample(m1, "M15"), COSTS["EURUSD"], seed=1)
     assert len(rnd) <= int((real["status"] == "filled").sum())
+
+
+def test_new_pairs_have_costs_spreads_and_groups():
+    from smcbot.backtest.costs import COSTS
+    from smcbot.data import instruments
+    from smcbot.data.histdata import TYPICAL_SPREAD, parse
+    for s in ("USDJPY", "AUDUSD", "USDCAD", "USDCHF"):
+        assert s in COSTS and s in TYPICAL_SPREAD
+        instruments.get(s)
+    assert instruments.get("USDCHF").risk_group == instruments.get("EURUSD").risk_group
+    df = parse("20190102 170000;108.500;108.600;108.400;108.550;0\n", "USDJPY")
+    assert df["close_ask"].iloc[0] == pytest.approx(108.562)
+
+
+def test_spec_v2_is_v11_plus_h1_bias():
+    from smcbot.strategy.config import BASELINE, SPEC_V2
+    assert SPEC_V2.bias == "h1_ema50"
+    assert SPEC_V2.target_pool == BASELINE.target_pool and SPEC_V2.target_fallback_rr == BASELINE.target_fallback_rr

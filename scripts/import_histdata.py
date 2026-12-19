@@ -19,10 +19,13 @@ from smcbot.data.histdata import read_zip  # noqa: E402
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-dir", type=Path, default=Path("data"))
+    ap.add_argument("--symbols", nargs="*", help="only these symbols (default: all folders)")
     args = ap.parse_args()
     src = args.data_dir / "histdata"
     for sym_dir in sorted(p for p in src.iterdir() if p.is_dir()):
         sym = sym_dir.name.upper()
+        if args.symbols and sym not in {x.upper() for x in args.symbols}:
+            continue
         frames = [read_zip(z, sym) for z in sorted(sym_dir.glob("*.zip"))]
         if not frames:
             print(f"{sym}: no zips")

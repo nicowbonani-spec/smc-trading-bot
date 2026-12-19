@@ -51,3 +51,8 @@ RUNS = [
     replace(BASELINE, name="entry_order_block", entry="order_block"),
     replace(BASELINE, name="exit_fixed_2r", exit_style="B"),
 ]
+
+
+# Spec v2 (19 Dec 2026, after phase 3 failed): v1.1 plus the H1 EMA50 bias as
+# a fixed rule. Tested once, unchanged, on pairs whose data was never used.
+SPEC_V2 = replace(BASELINE, name="spec_v2", bias="h1_ema50")

@@ -28,7 +28,8 @@ import pandas as pd
 
 # Assumed typical raw-account spreads (price units), used only to fill the
 # ask side. Conservative rather than optimistic.
-TYPICAL_SPREAD = {"EURUSD": 0.00010, "GBPUSD": 0.00015, "XAUUSD": 0.25}
+TYPICAL_SPREAD = {"EURUSD": 0.00010, "GBPUSD": 0.00015, "XAUUSD": 0.25,
+                  "USDJPY": 0.012, "AUDUSD": 0.00012, "USDCAD": 0.00018, "USDCHF": 0.00016}
 EST_FIXED_OFFSET = pd.Timedelta(hours=5)  # UTC = EST + 5h
 TIMESTAMPS_EU_DST = True
 LONDON = ZoneInfo("Europe/London")
