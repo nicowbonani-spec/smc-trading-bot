@@ -115,8 +115,11 @@ def test_no_target_far_enough_skips_the_trade():
     mon = pd.Timestamp("2024-03-04 10:00", tz="UTC")
     for col in ("low_bid", "low_ask"):
         df.loc[mon, col] = 1.0997 if col == "low_bid" else 1.0998   # remove the deep previous-day low
-    (s,) = _setups(df)
+    from smcbot.strategy.config import SPEC_V1
+    (s,) = _setups(df, SPEC_V1)
     assert s.skip_reason == "no_target_1_5r"
+    (s,) = _setups(df)                       # baseline v1.1 falls back to a fixed 2R target
+    assert s.skip_reason is None and s.target_kind == "fixed_rr"
 
 
 def test_entry_variants():

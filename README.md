@@ -37,13 +37,15 @@ Phase 2 (strategy core and Setup Review): in progress.
 
 ## How spec v1 is read in code
 
+Spec v1.1 (19 Dec 2026): Nico chose two target changes because v1 gave only 78 filled trades in 2019-2023 (needs 150). Decided on trade counts only, before any profit figure was seen (`scripts/count_variants.py`). v1.1 gives 181.
+
 Where the spec left room, the code makes one choice (also in the docstring of `detector.py`):
 
 - Sweep: the breach candle or the next one closes back across the level. Max depth 1.5x M15 ATR.
 - Each level is used once. A level already traded through before the session is spent.
 - Until the BOS, the sweep extreme follows new extremes; a close beyond it cancels the setup.
 - BOS: first candle within 8 candles that closes beyond the latest confirmed opposite swing with body > 1x ATR and an FVG >= 0.1x ATR around it. The order goes in at the close of the next candle, when the FVG is known.
-- First target: nearest opposite liquidity at least 1.5R away (session ranges, previous day, unbroken M15 swings of the last day). None: no trade. Second target: the next level beyond; none means the runner goes to breakeven or the time exit.
+- First target: nearest opposite liquidity at least 1.5R away (session ranges, previous day, unbroken M15 swings of the last day, and since v1.1 unbroken H1 swings of 5 days and last week's high/low). None: fixed 2R target (v1.1; spec v1 skipped the trade). Second target: the next level beyond; none means the runner goes to breakeven or the time exit.
 - Fills: limit orders need a trade-through of one tick; stop wins if stop and target share a bar; no target on the fill bar.
 - News: only the US jobs report until a calendar file `data/news/events.csv` exists.
 - Spread filter: not testable on HistData (fixed spread); it lives in the live risk manager.
