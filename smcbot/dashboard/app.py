@@ -38,7 +38,7 @@ EXITS = {"stop": "Stop", "breakeven": "Breakeven", "tp1_then_stop": "TP1, Rest S
          "target": "Ziel", "time_exit": "Zeit-Exit 16:00 NY", "end_of_data": "Datenende"}
 BOTS = [("feed", "Datenfeed"), ("scanner", "Scanner"), ("rater", "Rater"), ("risk", "Risk Manager"),
         ("executor", "Executor"), ("tracker", "Tracker")]
-MODES = {"replay": "Replay (alte Daten)", "demo": "Demo-Konto"}
+MODES = {"paper": "Paper-Konto (Live-Kurse)", "replay": "Replay (alte Daten)", "demo": "Demo-Konto (MT5)"}
 
 CSS = """
 :root{--bg:#f6f6f4;--card:#fff;--ink:#191919;--ink2:#666;--line:#e3e3e0;--blue:#257de0;--good:#0a7d24;--bad:#c62828;--warn:#9a6a00}
@@ -126,7 +126,7 @@ def create_app(db_path: str, password_hash: str, secret: str, secure_cookie: boo
     cookie = "smcbot_session"
 
     def page(request: Request, title: str, body: str, active: str) -> HTMLResponse:
-        mode = request.query_params.get("mode") or db.get("dashboard_mode", "demo")
+        mode = request.query_params.get("mode") or db.get("dashboard_mode", "paper")
         tabs = [("/", "Übersicht"), ("/setups", "Setups"), ("/trades", "Trades"), ("/system", "System")]
         nav = "".join(f'<a href="{u}?mode={mode}" class="{"on" if u == active else ""}">{n}</a>' for u, n in tabs)
         opts = "".join(f'<option value="{k}" {"selected" if k == mode else ""}>{v}</option>' for k, v in MODES.items())
@@ -172,8 +172,8 @@ def create_app(db_path: str, password_hash: str, secret: str, secure_cookie: boo
         return r
 
     def _mode(request: Request) -> str:
-        m = request.query_params.get("mode") or db.get("dashboard_mode", "demo")
-        return m if m in MODES else "demo"
+        m = request.query_params.get("mode") or db.get("dashboard_mode", "paper")
+        return m if m in MODES else "paper"
 
     @app.get("/", response_class=HTMLResponse)
     def overview(request: Request):
@@ -238,7 +238,7 @@ def create_app(db_path: str, password_hash: str, secret: str, secure_cookie: boo
         return page(request, "Übersicht", body, "/")
 
     @app.post("/kill")
-    def kill(state: str = Form(...), mode: str = Form("demo")):
+    def kill(state: str = Form(...), mode: str = Form("paper")):
         db.set("kill_switch", "on" if state == "on" else "off")
         db.event(datetime.now(timezone.utc), mode, "dashboard", "kill_switch",
                  "Not-Aus eingeschaltet" if state == "on" else "Not-Aus aufgehoben")
