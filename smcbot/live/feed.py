@@ -61,8 +61,10 @@ class MT5Feed(Feed):
             try:
                 _check(mt5, self.names[symbols[0]], self.clock)
                 self.clock_note = "Broker-Uhr geprüft"
-            except RuntimeError as e:     # market closed: cannot check now
-                self.clock_note = f"Broker-Uhr nicht geprüft: {e}"
+            except RuntimeError as e:
+                if "no fresh tick" not in str(e):
+                    raise                 # wrong broker clock: times would be shifted, never run like that
+                self.clock_note = f"Broker-Uhr nicht geprüft (Markt zu): {e}"
 
     def now(self):
         return pd.Timestamp(datetime.now(timezone.utc))
