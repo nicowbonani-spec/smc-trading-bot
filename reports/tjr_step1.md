@@ -69,3 +69,7 @@ tp2          41.0       1.0  1.609   65.978            inf
 - Ganz ohne Kosten: Profitfaktor 0,96 (Zufall ohne Kosten, Median aus 20 Läufen: 0,98).
 - Stop nur hinter dem letzten Rücklauf statt hinter dem Extrem seit der M5-Umkehr (128 von 391 Signalen anders): Profitfaktor 0,71 mit Kosten, 0,96 ohne Kosten.
 - 191 von 1099 Handelstagen fehlen, vor allem 2023 (Datenlücken) und 2019 beim S&P 500 (ruhige Minuten ohne Kurs).
+
+## Abgleich mit den Videotagen (26. Mai bis 1. Juni 2026)
+
+Spec v4 findet keinen der vier Trades aus dem Video und am 1. Juni wie TJR keinen Trade. Das Ergebnis oben gilt darum für diese Fassung der Regeln, nicht sicher für TJRs Strategie. Gründe je Tag: https://claude.ai/artifact/4qw4USsUoqiev2DKri1nsc. Diese fünf Tage (und die Kurse vom Mai 2026 davor als Vorlauf) sind für spätere Tests verbraucht.
