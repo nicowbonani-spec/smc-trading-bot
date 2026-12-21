@@ -79,6 +79,38 @@ executor only has to offer the same `place`, `cancel_pending` and `update`.
 The dashboard only binds to 127.0.0.1 or a Tailscale address (100.64.0.0/10)
 and needs the password on every page.
 
+## Curve-fitted experiment (21 Dec 2026)
+
+`smcbot/research/nasdaq_fit.py`, `scripts/run_nasdaq_fit.py`: a Nasdaq rule set
+picked from about 12,000 variants because it was profitable and FTMO-safe on
+2019-2023. It is an experiment Nico asked for, not a tested edge: with the rules
+frozen it lost money on 2011-2018. 2024-2026 stays untouched. It is not connected
+to the paper bot.
+
+`smcbot/research/nasdaq_ride.py` (`--strategy ride`): the follow-up. Buy unusually
+strong Nasdaq up days and hold to the close. Positive on 2011-2018 and 2019-2023,
+but both periods were used to pick it. Pass rule fixed beforehand (21 Dec 2026):
+profit factor of at least 1.15 after costs and no FTMO 1-Step limit hit at 0.75%
+risk, on 2024 to 2026 with unchanged rules.
+
+**Final test, run once on 21 Dec 2026 (2 Jan 2024 to 13 Nov 2026): FAILED.** 135
+trades, PF 1.11, +4.6% in total (2024 +11.4%, 2025 -4.3%, 2026 -2.4%), 48 of 145
+FTMO starts hit the max loss. Nasdaq 2024-2026 is now used up. The assumed spread
+grew with the index to about 4 points; with 2 points PF would be 1.27, but that
+was calculated afterwards and does not change the verdict.
+
+Nico decided on 21 Dec 2026 to let it run on paper anyway, to collect new data:
+
+| Part | File |
+| --- | --- |
+| Second paper bot, own process and own journal mode `nasdaq` | `smcbot/live/nasdaq.py`, `scripts/run_nasdaq_paper.py` |
+
+It needs MT5 open (symbol `USTEC` on MetaQuotes-Demo). That server quotes a flat
+0.9 point spread and cannot trade indices, so the bot charges at least 1.8 points
+and logs the live spread and the result with backtest costs next to it. Checked on
+four stretches of 2022: 20 of 20 trades identical to the backtest. US half days
+and holidays are skipped.
+
 ## How spec v1 is read in code
 
 Spec v1.1 (19 Dec 2026): Nico chose two target changes because v1 gave only 78 filled trades in 2019-2023 (needs 150). Decided on trade counts only, before any profit figure was seen (`scripts/count_variants.py`). v1.1 gives 181.

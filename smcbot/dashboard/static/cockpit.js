@@ -1,4 +1,5 @@
 {
+const NQ = D.mode === 'nasdaq';
 const T = D.closed, eq = equity(T), last = eq.length ? eq[eq.length - 1].v : 100;
 const days = byDay(T), dayKeys = Object.keys(days).sort(), lastDay = dayKeys[dayKeys.length - 1];
 const wins = T.filter(t => t.r > 0).length, P = pf(T);
@@ -7,14 +8,14 @@ const wins = T.filter(t => t.r > 0).length, P = pf(T);
 document.getElementById('title').textContent = T.length
   ? `${pct(last - 100)} seit Start, ${T.length} Trades`
   : 'Noch keine abgeschlossenen Trades';
-document.getElementById('subtitle').textContent = (D.period ? D.period + '. ' : '') + `${D.n_setups} Setups gefunden, ${D.open.length} offene Orders und Positionen.`;
+document.getElementById('subtitle').textContent = (D.period ? D.period + '. ' : '') + `${D.n_setups} Setups gefunden, ${D.open.length} offene Orders und Positionen.${D.spread ? ' ' + D.spread + '.' : ''}`;
 
 // KPI cards
 const roll = T.map((t, i) => { const s = T.slice(Math.max(0, i - 19), i + 1); return s.filter(x => x.r > 0).length / s.length * 100; });
 let cum = 0; const cumR = T.map(t => cum += t.r);
 const kpis = [
   ['Kontostand', pct(last - 100), cls(last - 100), 'seit Start, Start = 100 %', eq.map(p => p.v), last >= 100 ? 'var(--up)' : 'var(--down)'],
-  ['Letzter Handelstag', lastDay ? pct(days[lastDay].pnl) : '–', lastDay ? cls(days[lastDay].pnl) : 'muted', lastDay ? `${dayFmt(lastDay)}, Tageslimit −1,5 %` : 'noch kein Handelstag', dayKeys.slice(-20).map(k => days[k].pnl), 'var(--blue)'],
+  ['Letzter Handelstag', lastDay ? pct(days[lastDay].pnl) : '–', lastDay ? cls(days[lastDay].pnl) : 'muted', lastDay ? `${dayFmt(lastDay)}, ${NQ ? 'höchstens ein Trade pro Tag' : 'Tageslimit −1,5 %'}` : 'noch kein Handelstag', dayKeys.slice(-20).map(k => days[k].pnl), 'var(--blue)'],
   ['Trefferquote', T.length ? Math.round(wins / T.length * 100) + ' %' : '–', 'muted', T.length ? `${wins} von ${T.length} Trades im Gewinn` : 'noch keine Trades', roll, '#9887ef'],
   ['Profit-Faktor', P === null ? '–' : P.toFixed(2).replace('.', ','), P === null ? 'muted' : P >= 1 ? 'up' : 'down', 'unter 1 heisst Verlust; Kurve = Summe R', cumR, 'var(--aqua)'],
 ];
@@ -66,9 +67,9 @@ function drawEq() {
 {
   const cnt = {}; for (const t of T) cnt[t.symbol] = (cnt[t.symbol] || 0) + 1;
   const el = document.getElementById('donut');
-  if (!T.length) el.innerHTML = empty('Noch keine Trades', 'Hier steht, wie sich die Trades auf Gold, EURUSD und GBPUSD verteilen.');
+  if (!T.length) el.innerHTML = empty('Noch keine Trades', NQ ? 'Dieser Bot handelt nur den Nasdaq 100.' : 'Hier steht, wie sich die Trades auf Gold, EURUSD und GBPUSD verteilen.');
   else {
-    const keys = ['XAUUSD', 'EURUSD', 'GBPUSD'].filter(k => cnt[k]).concat(Object.keys(cnt).filter(k => !MKT[k]));
+    const keys = ['XAUUSD', 'EURUSD', 'GBPUSD', 'NAS100'].filter(k => cnt[k]).concat(Object.keys(cnt).filter(k => !MKT[k]));
     let a = -Math.PI / 2, arcs = '';
     const R = 62, r = 44, c = 75;
     for (const k of keys) {
@@ -93,7 +94,7 @@ function drawEq() {
     return `<div class="row"><div class="sym"><i style="background:${m[2]}">${esc(m[1])}</i><div>${esc(s.symbol)}<div class="dim" style="font-weight:400;font-size:12.5px">${esc(dt(s.t))} · ${s.session === 'london' ? 'London' : 'New York'}</div></div></div>`
       + `<div class="${s.side === 1 ? 'up' : 'down'}">${s.side === 1 ? 'Long' : 'Short'}</div>`
       + `<div><span class="pill ${d[1]}">${esc(d[0])}</span></div><div><span class="grade" title="Note, nur Aufzeichnung">${esc(s.grade || '–')}</span></div></div>`;
-  }).join('') + '</div>' : empty('Noch keine Setups', 'Der Scanner prüft jede 15-Minuten-Kerze in der London- und New-York-Session.');
+  }).join('') + '</div>' : empty('Noch keine Setups', NQ ? 'Der Bot prüft an vollen US-Börsentagen alle 15 Minuten von 16:00 bis 21:00, ob der Nasdaq ausbricht.' : 'Der Scanner prüft jede 15-Minuten-Kerze in der London- und New-York-Session.');
 }
 
 // weekly result bars (last 12 weeks with trades)
@@ -125,6 +126,7 @@ function drawEq() {
 // bots + kill switch
 {
   const NAMES = {feed: 'Datenfeed', scanner: 'Scanner', rater: 'Rater', risk: 'Risk Manager', executor: 'Executor', tracker: 'Tracker'};
+  if (NQ) delete NAMES.rater;
   const by = Object.fromEntries(D.bots.map(b => [b.bot, b]));
   document.getElementById('bots').innerHTML = Object.entries(NAMES).map(([k, n]) => {
     const b = by[k];
