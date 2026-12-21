@@ -138,3 +138,9 @@ def test_costs_from_published_converts_and_drops_credits(tmp_path):
     assert c["eurusd"].commission_frac == pytest.approx(5e-5)
     assert c["eurusd"].swap_long_frac == pytest.approx(-1e-4) and c["eurusd"].swap_short_frac == 0.0
     assert c["zn.f"].swap_long_frac == pytest.approx(-0.065 / 360)
+
+
+def test_excluded_market_fails_data_check():
+    raw = {"ng.f": _market(0, 1)}
+    rows = {r.symbol: r for r in T.quality_check(raw, test_to="2012-12-31")}
+    assert not rows["ng.f"].ok and "ausgeschlossen" in rows["ng.f"].reason

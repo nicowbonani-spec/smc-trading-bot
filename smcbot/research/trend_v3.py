@@ -98,6 +98,11 @@ MARKETS: tuple[Market, ...] = (
 )
 BY_SYMBOL = {m.symbol: m for m in MARKETS}
 
+# Markets taken out by decision before any result (symbol -> reason, shown in the data check)
+EXCLUDED = {
+    "ng.f": "ausgeschlossen: Long-Swap 178% pro Jahr (Entscheid Nico, 21.12.2026)",
+}
+
 
 # ---------------------------------------------------------------- data
 
@@ -225,7 +230,7 @@ def quality_check(tables: dict[str, pd.DataFrame], need_from: str = "2007-01-01"
         bad = int(((win["high"] < win[["open", "close"]].max(axis=1)) |
                    (win["low"] > win[["open", "close"]].min(axis=1)) | (win["low"] <= 0)).sum())
         rolls = len(remove_roll_gaps(win)[1]) if series_kind(m.symbol, df) == "future" else 0
-        reason = []
+        reason = [EXCLUDED[m.symbol]] if m.symbol in EXCLUDED else []
         if first > pd.Timestamp(need_from):
             reason.append(f"Daten erst ab {first.date()}")
         if cov < min_coverage:
