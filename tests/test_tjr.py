@@ -59,7 +59,7 @@ def test_no_lookahead(seed):
             assert again[-1] == sig
             assert sig.sweep_time < sig.flip_time < sig.entry_time
             ny = sig.entry_time.tz_convert("America/New_York")
-            assert (9, 30) < (ny.hour, ny.minute) <= (10, 30)
+            assert (9, 30) < (ny.hour, ny.minute) <= (11, 0)
             assert sig.side * (sig.price - sig.stop_base) > 0
             assert all(sig.side * (t - sig.price) > 0 for t in sig.targets)
     assert n >= 0
@@ -116,3 +116,24 @@ def test_news_days_and_holidays_are_not_traded():
     assert date(2023, 7, 12) not in days and date(2023, 12, 13) not in days
     assert date(2023, 7, 4) not in days and date(2023, 7, 11) in days
     assert 205 < len(days) < 225
+
+
+def test_after_the_open_older_gaps_do_not_hold_the_direction():
+    base = [(10, 11, 9, 10)] * 16
+    up = [(10, 12, 9.5, 11), (11, 11.5, 9.6, 10), (10, 11, 9.7, 10), (10, 14, 10, 14),
+          (14, 18, 13.9, 18), (18, 20, 17, 19.5), (19.5, 19.6, 13.2, 13.5)]     # gaps 11-13.9 and 14-17
+    a = np.array(base + up, float)
+    h, l, c = a[:, 1], a[:, 2], a[:, 3]
+    opened = np.arange(len(c)) >= len(c) - 3          # the open falls between the two gaps
+    assert direction(h, l, c, atr(h, l, c), CFG)[-1] == 1
+    assert direction(h, l, c, atr(h, l, c), CFG, opened)[-1] == -1
+
+
+def test_opposite_sweep_keeps_the_running_setup():
+    m = random_m1(5)
+    q = _Day(IndexData(SYMBOLS[0], m, CFG), date(2023, 6, 7))
+    q.live = [("a", float(q.h[250]) - 0.01, True), ("b", float(q.l[251]) + 0.01, False)]
+    q.data.swings = lambda now: []
+    q.step(int(q.t[250]))
+    q.step(int(q.t[251]))
+    assert set(q.setups) == {-1, 1}

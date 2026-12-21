@@ -1,4 +1,4 @@
-"""Backtest of spec v4 (smcbot.strategy.tjr): costs, fills, random benchmark."""
+"""Backtest of spec v4.1 (smcbot.strategy.tjr): costs, fills, random benchmark."""
 from __future__ import annotations
 
 import random
@@ -122,7 +122,7 @@ def random_run(trades: pd.DataFrame, data: dict[str, IndexData], markets: dict[s
         m, m5 = markets[t.symbol], data[t.symbol].m5
         for _ in range(50):
             day = rng.choice(by_year[t.year])
-            ts = pd.Timestamp(ENTRY.bounds_utc(day)[0]).as_unit("ns") + pd.Timedelta(minutes=rng.randrange(1, 61))
+            ts = pd.Timestamp(ENTRY.bounds_utc(day)[0]).as_unit("ns") + pd.Timedelta(minutes=rng.randrange(1, 91))
             side = rng.choice((1, -1))
             entry = m.entry_price(ts, side)
             if entry is None:

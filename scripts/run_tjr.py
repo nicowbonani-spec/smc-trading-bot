@@ -1,11 +1,11 @@
-"""Spec v4 (TJR 2026) on S&P 500 and Nasdaq 100.
+"""Spec v4.1 (TJR 2026) on S&P 500 and Nasdaq 100.
 
     python scripts/run_tjr.py check-data              # no signals, no profit
     python scripts/run_tjr.py step1 --confirm-once    # 2019-2023
     python scripts/run_tjr.py step2 --confirm-once    # 2024-26, only if step 1 passed
 
 Rules and pass criteria are fixed in the spec before the run. Each step writes
-reports/tjr_<step>.md and refuses to run again once that file exists.
+reports/tjr_v41_<step>.md and refuses to run again once that file exists.
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def check_data() -> None:
         for d in days:
             a, b = (pd.Timestamp(x).as_unit("ns").value for x in WATCH.bounds_utc(d))
             i, j = np.searchsorted(t, [a, b])
-            cov = (j - i) / 150
+            cov = (j - i) / 180
             seg = rng[i:j]
             mins = (t[i:j] - a) // 60_000_000_000
             # the opening bell: mean range of the 5 minutes after 09:30 against the 5 before,
@@ -69,11 +69,11 @@ def check_data() -> None:
 
 
 def step(name: str) -> None:
-    out = Path("reports") / f"tjr_{name}.md"
+    out = Path("reports") / f"tjr_v41_{name}.md"
     if out.exists():
         sys.exit(f"{out} exists: this step was already run once.")
     if name == "step2":
-        first = Path("reports/tjr_step1.json")
+        first = Path("reports/tjr_v41_step1.json")
         if not first.exists() or not json.loads(first.read_text())["passed"]:
             sys.exit("Step 2 is locked: step 1 has not passed.")
     start, end, min_trades = STEPS[name]
@@ -98,7 +98,7 @@ def step(name: str) -> None:
         ("Besser als mindestens 95 von 100 Zufallsläufen", beaten >= 95, f"{beaten} von 100"),
     ]
     passed = all(c[1] for c in checks)
-    lines = [f"# TJR 2026, {name}: {start} bis {end}", "", f"**{'BESTANDEN' if passed else 'NICHT BESTANDEN'}**", "",
+    lines = [f"# TJR 2026 v4.1, {name}: {start} bis {end}", "", f"**{'BESTANDEN' if passed else 'NICHT BESTANDEN'}**", "",
              "| Regel | Ergebnis | OK |", "| --- | --- | --- |"]
     lines += [f"| {a} | {v} | {'ja' if ok else 'nein'} |" for a, ok, v in checks]
     lines += ["", f"Handelstage {len(days)}, davon ohne genug Daten {skipped}.",

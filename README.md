@@ -94,8 +94,9 @@ Where the spec left room, the code makes one choice (also in the docstring of `d
 - News: only the US jobs report until a calendar file `data/news/events.csv` exists.
 - Spread filter: not testable on HistData (fixed spread); it lives in the live risk manager.
 
-## Spec v4: TJR 2026 on S&P 500 and Nasdaq (21 Dec 2026)
+## Spec v4.1: TJR 2026 on S&P 500 and Nasdaq (21 Dec 2026)
 
+v4 failed step 1 and found none of TJR's four video trades; v4.1 (same day) corrects the rules on the five video days only.
 Rules and pass criteria: https://claude.ai/artifact/4qw4USsUoqiev2DKri1nsc (fixed before any index data was loaded).
 Code: `smcbot/strategy/tjr.py`, `smcbot/backtest/tjr_test.py`, news days in `config/us_news_days.csv`.
 
