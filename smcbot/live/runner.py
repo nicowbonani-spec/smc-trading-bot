@@ -150,10 +150,9 @@ class LiveRunner:
             last_close = (now - pd.Timedelta(seconds=5)).floor("15min")
             t = self.last_scan[sym] + M15
             while t <= last_close:
-                # wait until the candle's last minute has arrived; during a feed outage nothing is
-                # scanned, so no candle is checked with missing minutes (a quiet minute without
-                # ticks is accepted after 2 minutes while the feed is healthy)
-                complete = df.index[-1] >= t - M1 or (not self._stale and now - t > pd.Timedelta(minutes=2))
+                # wait until the candle's last minute (or any later bar) has arrived; during a feed
+                # outage nothing is scanned, so no candle is checked with missing minutes
+                complete = df.index[-1] >= t - M1
                 if not complete:
                     break
                 if is_scan_time(t, self.cfg):
