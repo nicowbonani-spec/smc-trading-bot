@@ -32,7 +32,7 @@ REASONS = {
     "no_order_block": "kein Order Block", "position_open": "Position im selben Markt offen",
     "same_risk_group_open": "EURUSD/GBPUSD zählt als eine Position", "max_open_risk": "offenes Risiko über 2%",
     "daily_loss_count": "2 Verluste heute", "daily_loss_pct": "Tagesverlust -1.5% erreicht",
-    "kill_switch": "Not-Aus aktiv", "spread_too_wide": "Spread zu hoch",
+    "kill_switch": "Not-Aus aktiv", "spread_too_wide": "Spread zu hoch", "data_late": "zu spät erkannt (Datenlücke)",
 }
 DECISIONS = {"approved": "freigegeben", "vetoed": "abgelehnt", "skipped": "Regel-Filter"}
 STATUS = {"closed": "geschlossen", "expired": "nicht gefüllt (abgelaufen)", "cancelled_extreme": "storniert (Extrem)",
