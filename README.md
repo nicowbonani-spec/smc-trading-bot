@@ -117,3 +117,6 @@ python scripts/check_data.py            # gate 1
 python scripts/find_setups.py           # phase 2: setups 2019-2023, review sample
 python scripts/build_review_page.py     # reports/setup_review.html
 ```
+
+Exploratory exit variants of v4.1 (early partial profit, Nasdaq only) on 2019-2023, no proof: `python scripts/run_tjr_explore.py`,
+result in `reports/tjr_explore_exits.md`. All four failed.
