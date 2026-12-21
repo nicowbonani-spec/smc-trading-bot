@@ -49,3 +49,17 @@ def test_challenge_outcomes():
     assert nf.challenge(days([10.0]))[0] == "open"                       # best-day rule
     assert nf.challenge(days([1.0], [-3.0]))[0] == "daily loss"
     assert nf.challenge(days([5.0] + [-2.0] * 5))[0] == "max loss"       # trails the peak of +5
+
+
+def test_no_trade_is_held_across_a_hole_in_the_data():
+    rng = np.random.default_rng(2)
+    m1 = flat_market(days=200)
+    path = 10_000 * np.exp(np.cumsum(rng.normal(0, 3e-4, len(m1))))
+    for x in ("open", "high", "low", "close"):
+        m1[f"{x}_bid"] = path
+    day = (m1.index - m1.index[0]).days
+    mk = nf.Market(m1[(day < 90) | (day >= 120)])
+    hole = int(np.argmax(np.diff(mk.times.values)))
+    trades = nf.breakout_days(mk) + nf.buy_the_dip(mk)
+    assert trades and mk.daily["block"].nunique() == 2
+    assert not [t for t in trades if t.entry_i <= hole < t.exit_i]

@@ -32,6 +32,7 @@ SPREAD = 2.0
 SWAP_LONG = 2.6e-4
 MINUTES = 390
 LAST_MINUTE = 388
+MAX_HOLE_DAYS = 7
 RISK_A, RISK_B = 0.3, 1.5   # % of the start balance per trade
 
 
@@ -47,7 +48,12 @@ class Trade:
 
 
 class Market:
-    """M1 bid bars plus the session matrices used for the signals."""
+    """M1 bid bars plus the session matrices used for the signals.
+
+    HistData lacks most sessions from 17 Feb to 30 Jul 2023. `block` numbers the
+    stretches between holes of more than a week: averages restart in each stretch
+    and no trade is held across a hole.
+    """
 
     def __init__(self, m1: pd.DataFrame):
         ny = m1.index.tz_convert(NEW_YORK).tz_localize(None)
@@ -64,9 +70,16 @@ class Market:
         g = pd.DataFrame({"o": self.o[inside], "h": self.h[inside], "l": self.l[inside]}).groupby(ny.normalize()[inside])
         d = g.agg(o=("o", "first"), h=("h", "max"), l=("l", "min")).loc[close.index]
         d["c"] = close.iloc[:, -1]
-        prev = d["c"].shift()
+        d["block"] = (d.index.to_series().diff() > pd.Timedelta(days=MAX_HOLE_DAYS)).cumsum()
+        prev = d["c"].groupby(d["block"]).shift()
+        d["prev"] = prev
         d["tr"] = np.maximum(d["h"], prev) - np.minimum(d["l"], prev)
         self.daily, self.close = d, close.to_numpy()
+
+    def rolling(self, x: pd.Series | pd.DataFrame, days: int, lag: int = 0) -> pd.Series | pd.DataFrame:
+        """Average of the last `days` sessions, `lag` sessions ago, inside each stretch."""
+        parts = [x[self.daily["block"] == b].rolling(days).mean().shift(lag) for b in self.daily["block"].unique()]
+        return pd.concat(parts)
 
     def index_at(self, wall) -> int:
         return min(int(np.searchsorted(self.times.values, np.datetime64(wall))), len(self.c) - 1)
@@ -92,11 +105,11 @@ def run_trade(mk: Market, part: str, side: int, i: int, last: int, stop_dist: fl
 
 def breakout_days(mk: Market, cost_mult: float = 1.0) -> list[Trade]:
     d = mk.daily
-    prev = d["c"].shift().to_numpy()
-    atr = d["tr"].rolling(14).mean().shift().to_numpy()
-    mean20 = d["c"].rolling(20).mean().shift().to_numpy()
+    prev = d["prev"].to_numpy()
+    atr = mk.rolling(d["tr"], 14, 1).to_numpy()
+    mean20 = mk.rolling(d["c"], 20, 1).to_numpy()
     opens = d["o"].to_numpy()
-    usual = pd.DataFrame(np.abs(mk.close / opens[:, None] - 1)).rolling(14).mean().shift().to_numpy()
+    usual = mk.rolling(pd.DataFrame(np.abs(mk.close / opens[:, None] - 1), index=d.index), 14, 1).to_numpy()
     trades = []
     for k, day in enumerate(d.index):
         if np.isnan([atr[k], mean20[k], usual[k, 0]]).any():
@@ -120,13 +133,14 @@ def breakout_days(mk: Market, cost_mult: float = 1.0) -> list[Trade]:
 def buy_the_dip(mk: Market, cost_mult: float = 1.0) -> list[Trade]:
     d = mk.daily
     place = ((d["c"] - d["l"]) / (d["h"] - d["l"])).to_numpy()
-    atr = d["tr"].rolling(20).mean().to_numpy()
-    up = (d["c"] > d["c"].rolling(50).mean()).to_numpy()
+    atr = mk.rolling(d["tr"], 20).to_numpy()
+    up = (d["c"] > mk.rolling(d["c"], 50)).to_numpy()
+    block = d["block"].to_numpy()
     at_close = [mk.index_at(x + pd.Timedelta(hours=16)) for x in d.index]
     strong = np.flatnonzero(place > 0.8)
     trades, free_from = [], -1
     for k in np.flatnonzero((place < 0.2) & up & ~np.isnan(atr)):
-        later = strong[strong > k]
+        later = strong[(strong > k) & (block[strong] == block[k])]
         if at_close[k] <= free_from or not len(later):
             continue
         t = run_trade(mk, "B", 1, at_close[k], at_close[later[0]] - 1, 2 * atr[k], cost_mult)
