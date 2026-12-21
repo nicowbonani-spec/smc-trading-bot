@@ -10,7 +10,7 @@ Rules, one trade per day at most, New York time:
 - Risk 0.75% of the start balance.
 
 Found by comparing about 11,000 variants per index on 2019-2023 and 2011-2018
-together, so both periods are used up. 2024 and later were not looked at.
+together. The final test on 2024-2026 FAILED (PF 1.11, see README).
 
 Costs are a share of the price, so that old years with a low index are not
 charged too much: spread 2 points at 11,500, plus half of it as slippage on

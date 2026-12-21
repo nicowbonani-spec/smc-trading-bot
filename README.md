@@ -89,10 +89,15 @@ to the paper bot.
 
 `smcbot/research/nasdaq_ride.py` (`--strategy ride`): the follow-up. Buy unusually
 strong Nasdaq up days and hold to the close. Positive on 2011-2018 and 2019-2023,
-but both periods were used to pick it. Next step is one test on 2024 to 2026 with
-these rules unchanged. Fixed beforehand (21 Dec 2026), it passes only with a
+but both periods were used to pick it. Pass rule fixed beforehand (21 Dec 2026):
 profit factor of at least 1.15 after costs and no FTMO 1-Step limit hit at 0.75%
-risk. The script refuses those years until Nico approves the test.
+risk, on 2024 to 2026 with unchanged rules.
+
+**Final test, run once on 21 Dec 2026 (2 Jan 2024 to 13 Nov 2026): FAILED.** 135
+trades, PF 1.11, +4.6% in total (2024 +11.4%, 2025 -4.3%, 2026 -2.4%), 48 of 145
+FTMO starts hit the max loss. Nasdaq 2024-2026 is now used up. The assumed spread
+grew with the index to about 4 points; with 2 points PF would be 1.27, but that
+was calculated afterwards and does not change the verdict.
 
 ## How spec v1 is read in code
 
