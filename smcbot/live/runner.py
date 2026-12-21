@@ -32,6 +32,7 @@ M1 = pd.Timedelta(minutes=1)
 M15 = pd.Timedelta(minutes=15)
 FAR = pd.Timestamp("2100-01-01", tz="UTC")
 STALE_AFTER = pd.Timedelta(minutes=5)
+LATE_AFTER = pd.Timedelta(minutes=5)      # a setup found later than this after its candle is not traded
 BOTS = ("feed", "scanner", "rater", "risk", "executor", "tracker")
 
 
@@ -149,6 +150,11 @@ class LiveRunner:
             last_close = (now - pd.Timedelta(seconds=5)).floor("15min")
             t = self.last_scan[sym] + M15
             while t <= last_close:
+                # wait until the candle's last minute (or any later bar) has arrived; during a feed
+                # outage nothing is scanned, so no candle is checked with missing minutes
+                complete = df.index[-1] >= t - M1
+                if not complete:
+                    break
                 if is_scan_time(t, self.cfg):
                     m15 = resample(df[df.index < t], self.cfg.structure_tf)
                     for s in self.scanner.on_close(sym, m15, t):
@@ -168,6 +174,13 @@ class LiveRunner:
                       f"Stop {s.sl:.5g}", {"setup_id": sid}, commit=False)
         self.db.event(now, self.mode, "rater", "grade", f"{s.symbol}: Note {row['grade']} (nur Aufzeichnung)",
                       {"setup_id": sid}, commit=False)
+        if now - s.order_time > LATE_AFTER:
+            # found only after a data outage: the order would come too late in real trading
+            row.update(decision="vetoed", veto="data_late")
+            self.db.save_setup(row, commit=False)
+            self.db.event(now, self.mode, "risk", "veto", f"{s.symbol}: zu spät erkannt (Datenlücke)",
+                          {"setup_id": sid}, commit=False)
+            return
         if s.skip_reason:
             row["decision"] = "skipped"
             self.db.save_setup(row, commit=False)

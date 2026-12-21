@@ -150,3 +150,23 @@ def test_market_hours_skip_weekend_and_daily_pause():
     assert not market_open(ny("2026-12-21 17:30"))      # daily pause
     assert not market_open(ny("2026-12-26 12:00"))      # Saturday
     assert market_open(ny("2026-12-27 18:30"))          # Sunday evening open
+
+
+def test_outage_delays_the_scan_and_a_late_setup_is_not_traded():
+    m1 = {"EURUSD": m1_from(london_short_scenario())}
+    full = m1["EURUSD"]
+    db = DB(":memory:")
+    feed = HistoricalFeed({"EURUSD": full[full.index < pd.Timestamp("2024-03-05 08:10", tz="UTC")]}, START)
+    r = LiveRunner(db, feed, ["EURUSD"])
+    r.start()
+    while feed.now() < pd.Timestamp("2024-03-05 08:45", tz="UTC"):    # outage from 08:10
+        feed.advance()
+        r.step()
+    assert db.rows("SELECT * FROM setups") == []                     # 08:30 candle not scanned blind
+    assert r.last_scan["EURUSD"] < pd.Timestamp("2024-03-05 08:30", tz="UTC")
+    feed.m1 = m1                                                     # data is back, minutes backfilled
+    feed.advance()
+    r.step()
+    (s,) = db.rows("SELECT * FROM setups")
+    assert s["decision"] == "vetoed" and s["veto"] == "data_late"
+    assert db.rows("SELECT * FROM trades") == []
