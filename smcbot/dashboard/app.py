@@ -36,7 +36,7 @@ REASONS = {
 }
 DECISIONS = {"approved": "freigegeben", "vetoed": "abgelehnt", "skipped": "Regel-Filter"}
 STATUS = {"closed": "geschlossen", "expired": "nicht gefüllt (abgelaufen)", "cancelled_extreme": "storniert (Extrem)",
-          "cancelled_news": "storniert (News)", "filled": "offen", "pending": "wartet", "no_data": "keine Daten"}
+          "cancelled_news": "storniert (News)", "excluded": "ausgeschlossen (Datenlücke)", "kill_switch": "storniert (Not-Aus)", "data_late": "zu spät", "filled": "offen", "pending": "wartet", "no_data": "keine Daten"}
 EXITS = {"stop": "Stop", "breakeven": "Breakeven", "tp1_then_stop": "TP1, Rest Stop", "tp2": "TP2",
          "target": "Ziel", "time_exit": "Zeit-Exit 16:00 NY", "end_of_data": "Datenende"}
 BOTS = [("feed", "Datenfeed"), ("scanner", "Scanner"), ("rater", "Rater"), ("risk", "Risk Manager"),
