@@ -107,3 +107,14 @@ def test_quality_check_flags_short_history():
     rows = {r.symbol: r for r in T.quality_check(raw, test_to="2012-12-31")}
     assert not rows["eurusd"].ok and rows["gbpusd"].ok
     assert rows["es.f"].reason == "keine Datei"
+
+
+def test_source_csv_sets_series_kind(tmp_path):
+    df = _market(0.0, 1)
+    df.index.name = "Date"
+    df.rename(columns=str.title).to_csv(tmp_path / "es_f_d.csv")
+    pd.DataFrame([{"symbol": "es.f", "ticker": "^GSPC", "kind": "cash"}]).to_csv(tmp_path / "source.csv", index=False)
+    tables, missing = T.load_folder(tmp_path)
+    assert "es.f" in tables and T.series_kind("es.f", tables["es.f"]) == "cash"
+    assert T.series_kind("es.f", tables["es.f"].loc[:"2010-01-01"]) == "cash"
+    assert "eurusd" in missing

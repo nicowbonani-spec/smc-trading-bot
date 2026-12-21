@@ -123,13 +123,29 @@ def load_stooq_csv(path: Path) -> pd.DataFrame:
     return df[["open", "high", "low", "close"]].astype(float)
 
 
+def series_kind(symbol: str, df: pd.DataFrame) -> str:
+    """'future' (continuous futures, may have roll gaps) or 'cash'. A data folder's
+    source.csv overrides the default from MARKETS (e.g. Yahoo has cash ^GSPC)."""
+    return df.attrs.get("kind", BY_SYMBOL[symbol].kind)
+
+
 def load_folder(folder: Path) -> tuple[dict[str, pd.DataFrame], list[str]]:
-    """Load every spec market found in folder. Returns (tables, missing symbols)."""
+    """Load every spec market found in folder. Returns (tables, missing symbols).
+
+    Files: <symbol>_d.csv in Stooq format (Date, Open, High, Low, Close).
+    Optional source.csv (symbol, ticker, kind) names the source series per market.
+    """
+    kinds = {}
+    src = folder / "source.csv"
+    if src.exists():
+        kinds = {r.symbol: r.kind for r in pd.read_csv(src).itertuples()}
     found = {}
-    for p in sorted(folder.glob("*.csv")):
+    for p in sorted(folder.glob("*_d.csv")):
         sym = symbol_from_filename(p.name)
         if sym in BY_SYMBOL:
             found[sym] = load_stooq_csv(p)
+            if sym in kinds:
+                found[sym].attrs["kind"] = kinds[sym]
     missing = [m.symbol for m in MARKETS if m.symbol not in found]
     return found, missing
 
@@ -187,7 +203,7 @@ def quality_check(tables: dict[str, pd.DataFrame], need_from: str = "2007-01-01"
         cov = len(win.index.intersection(wd)) / len(wd)
         bad = int(((win["high"] < win[["open", "close"]].max(axis=1)) |
                    (win["low"] > win[["open", "close"]].min(axis=1)) | (win["low"] <= 0)).sum())
-        rolls = len(remove_roll_gaps(win)[1]) if m.kind == "future" else 0
+        rolls = len(remove_roll_gaps(win)[1]) if series_kind(m.symbol, df) == "future" else 0
         reason = []
         if first > pd.Timestamp(need_from):
             reason.append(f"Daten erst ab {first.date()}")
@@ -206,7 +222,7 @@ def prepare(tables: dict[str, pd.DataFrame], keep: list[str]) -> dict[str, pd.Da
     out = {}
     for s in keep:
         df = tables[s]
-        if BY_SYMBOL[s].kind == "future":
+        if series_kind(s, df) == "future":
             df, _ = remove_roll_gaps(df)
         df = df.copy()
         df["atr"] = atr(df)

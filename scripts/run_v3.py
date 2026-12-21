@@ -4,7 +4,7 @@
     python scripts/run_v3.py step1 --confirm-once               # 2. 2008-2023, once
     python scripts/run_v3.py step2 --confirm-once               # 3. 2024-2026, once, only if step 1 passed
 
-Inputs: data/stooq/*.csv (Stooq daily downloads), data/costs_v3.csv
+Inputs: data/daily/*.csv (scripts/download_yahoo.py; Stooq format), data/costs_v3.csv
 (scripts/measure_costs_mt5.py). Rules: smcbot/research/trend_v3.py.
 Pass criteria are fixed in the approved spec (21 Dec 2026) and copied here.
 Reports are written in German to reports/.
@@ -194,7 +194,7 @@ def step2(args) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("step", choices=["check-data", "step1", "step2"])
-    ap.add_argument("--stooq-dir", type=Path, default=Path("data/stooq"))
+    ap.add_argument("--stooq-dir", type=Path, default=Path("data/daily"), help="daily CSVs (Yahoo since 21 Dec 2026)")
     ap.add_argument("--costs", type=Path, default=Path("data/costs_v3.csv"))
     ap.add_argument("--confirm-once", action="store_true")
     ap.add_argument("--random-repeats", type=int, default=100)

@@ -58,7 +58,9 @@ Rules: `smcbot/research/trend_v3.py` (docstring). Tests: `tests/test_trend_v3.py
 Steps on the laptop:
 
 ```
-# 1. Download the 25 Stooq daily CSVs by hand (links in the spec) into data/stooq/
+# 1. Daily data from Yahoo Finance into data/daily/ (Stooq blocked by its hit limit, Nico chose Yahoo 21 Dec)
+pip install yfinance
+python scripts/download_yahoo.py
 # 2. Measure broker costs in MT5 (FTMO Free Trial), writes data/costs_v3.csv
 python scripts/measure_costs_mt5.py --commission-fx <USD/lot/side> --commission-metals <USD/lot/side>
 # 3. Data check only (no profits): reports/v3_datenpruefung.md
