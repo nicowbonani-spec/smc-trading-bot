@@ -42,7 +42,7 @@ def test_wrong_password_is_refused(client):
 def test_pages_show_banner_and_replay_data(client):
     r = login(client)
     assert "httponly" in r.headers["set-cookie"].lower()
-    for url, word in (("/", "Übersicht"), ("/setups", "EURUSD"), ("/trades", "EURUSD"), ("/system", "Replay fertig")):
+    for url, word in (("/", "Cockpit"), ("/kalender", "Kalender"), ("/setups", "EURUSD"), ("/trades", "EURUSD"), ("/system", "Replay fertig")):
         page = client.get(url + "?mode=replay")
         assert page.status_code == 200
         assert "Lernprojekt" in page.text and "nicht profitabel" in page.text
@@ -64,3 +64,14 @@ def test_password_hash_and_session():
     assert auth.session_ok(tok, "s", now=1001)
     assert not auth.session_ok(tok, "other", now=1001)
     assert not auth.session_ok(tok, "s", now=1000 + 13 * 3600)
+
+
+def test_cockpit_data_is_embedded_safely_and_static_needs_login(client):
+    assert client.get("/static/cockpit.js", follow_redirects=False).status_code == 303
+    assert client.get("/static/dash.css", follow_redirects=False).status_code == 200   # login page style
+    login(client)
+    page = client.get("/?mode=replay").text
+    assert 'id="data"' in page and "</script><script" in page
+    blob = page.split('id="data">')[1].split("</script>")[0]
+    assert "<" not in blob
+    assert client.get("/static/cockpit.js").status_code == 200
