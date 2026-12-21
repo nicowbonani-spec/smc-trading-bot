@@ -210,7 +210,9 @@ def create_app(db_path: str, password_hash: str, secret: str, secure_cookie: boo
             else:
                 age = now - datetime.fromisoformat(r["at"])
                 cls = "ok" if age < timedelta(minutes=5) or mode == "replay" else "old"
-                txt = f"zuletzt {_fmt_t(r['at'])} UTC"
+                if r["status"] != "ok":
+                    cls = "no"
+                txt = ("KURSE VERALTET · " if r["status"] == "stale" else "") + f"zuletzt {_fmt_t(r['at'])} UTC"
                 if r["market_time"]:
                     txt += f" · Marktzeit {_fmt_t(r['market_time'])}"
             lights += f'<tr><td><span class="dot {cls}"></span>{name}</td><td class="muted">{txt}</td></tr>'

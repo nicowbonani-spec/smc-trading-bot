@@ -125,3 +125,19 @@ def test_restart_with_an_open_position_keeps_it():
     _run(db, m1, runner=r2)
     (t,) = db.rows("SELECT * FROM trades")
     assert t["status"] == "closed" and t["r"] > 0
+
+
+def test_stale_feed_is_flagged():
+    m1 = {"EURUSD": m1_from(london_short_scenario())}
+    db = DB(":memory:")
+    feed = HistoricalFeed(m1, START)
+    r = LiveRunner(db, feed, ["EURUSD"])
+    r.start()
+    feed.advance()
+    r.step()
+    assert db.rows("SELECT status FROM heartbeats WHERE bot='feed'")[0]["status"] == "ok"
+    feed.m1 = {"EURUSD": m1["EURUSD"][m1["EURUSD"].index < START]}    # feed stops delivering
+    feed.advance(pd.Timedelta(minutes=10))
+    r.step()
+    assert db.rows("SELECT status FROM heartbeats WHERE bot='feed'")[0]["status"] == "stale"
+    assert any(e["kind"] == "stale_feed" for e in db.rows("SELECT kind FROM events"))

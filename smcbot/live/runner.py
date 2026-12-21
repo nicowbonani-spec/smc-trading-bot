@@ -21,6 +21,7 @@ from ..data.candles import resample
 from ..sessions import trading_day
 from ..strategy.config import BASELINE, StrategyConfig
 from ..strategy.detector import Setup
+from ..timeutil import NEW_YORK
 from .db import DB
 from .paper import PaperExecutor
 from .replay import setup_row
@@ -30,7 +31,15 @@ from .scanner import Scanner, config_version, is_scan_time
 M1 = pd.Timedelta(minutes=1)
 M15 = pd.Timedelta(minutes=15)
 FAR = pd.Timestamp("2100-01-01", tz="UTC")
+STALE_AFTER = pd.Timedelta(minutes=5)
 BOTS = ("feed", "scanner", "rater", "risk", "executor", "tracker")
+
+
+def market_open(now: pd.Timestamp) -> bool:
+    """FX and gold trade from Sunday 17:00 to Friday 17:00 New York time (daily pause ignored)."""
+    ny = now.tz_convert(NEW_YORK)
+    wd, h = ny.weekday(), ny.hour
+    return not (wd == 5 or (wd == 4 and h >= 17) or (wd == 6 and h < 17))
 
 
 def setup_from_dict(d: dict) -> Setup:
@@ -56,6 +65,7 @@ class LiveRunner:
         self.m1: dict[str, pd.DataFrame] = {}
         self.last_scan: dict[str, pd.Timestamp] = {}
         self.state = RiskState()
+        self._stale = False
 
     # -- start / restart --------------------------------------------------
     def start(self):
@@ -97,8 +107,7 @@ class LiveRunner:
                 new_bars += len(new)
                 df = pd.concat([df, new])
                 self.m1[s] = df[df.index >= now - self.history - pd.Timedelta(days=1)]
-        self.db.heartbeat("feed", self.mode, "ok", self.m1[self.symbols[0]].index[-1] if len(self.m1[self.symbols[0]]) else None,
-                          commit=False)
+        self._feed_health(now)
         kill = self.db.kill_switch_on()
         if kill:
             for sid in self.executor.cancel_pending():
@@ -110,6 +119,22 @@ class LiveRunner:
             self.db.heartbeat(bot, self.mode, "ok", now, commit=False)
         self.db.commit()
         return dict(new_bars=new_bars, setups=found, open=len(self.executor.orders))
+
+    def _feed_health(self, now: pd.Timestamp):
+        """Feed is 'stale' if the newest bar of any symbol is over 5 minutes old while the market is open."""
+        lasts = [self.m1[s].index[-1] for s in self.symbols if len(self.m1[s])]
+        oldest = min(lasts) if lasts else None
+        status = "ok"
+        if market_open(now) and (oldest is None or now - (oldest + M1) > STALE_AFTER):
+            status = "stale"
+            if not self._stale:
+                self.db.event(now, self.mode, "health", "stale_feed",
+                              f"Kurse veraltet: neueste Kerze {oldest:%H:%M} UTC" if oldest is not None
+                              else "Keine Kurse vom Feed", commit=False)
+        elif self._stale:
+            self.db.event(now, self.mode, "health", "feed_ok", "Kurse wieder aktuell", commit=False)
+        self._stale = status == "stale"
+        self.db.heartbeat("feed", self.mode, status, oldest, commit=False)
 
     def _scan(self, now: pd.Timestamp, kill: bool) -> int:
         found = 0
