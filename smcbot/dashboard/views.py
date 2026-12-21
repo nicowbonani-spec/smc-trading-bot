@@ -20,6 +20,12 @@ def _local(s: str | None) -> datetime | None:
     return datetime.fromisoformat(s).astimezone(LOCAL)
 
 
+def _spread_note(db: DB, mode: str) -> str | None:
+    """Last daily spread summary of the Nasdaq bot."""
+    rows = db.rows("SELECT message FROM events WHERE mode=? AND kind='spread' ORDER BY id DESC LIMIT 1", (mode,))
+    return rows[0]["message"] if rows else None
+
+
 def snapshot(db: DB, mode: str) -> dict:
     closed = []
     for t in db.rows("SELECT * FROM trades WHERE mode=? AND r IS NOT NULL ORDER BY exit_time", (mode,)):
@@ -43,7 +49,7 @@ def snapshot(db: DB, mode: str) -> dict:
         bots.append(dict(bot=h["bot"], status=h["status"], age=round(age),
                          market=_local(h["market_time"]).isoformat(timespec="minutes") if h["market_time"] else None))
     return dict(mode=mode, closed=closed, open=open_, setups=setups, n_setups=n_setups, bots=bots,
-                kill=db.kill_switch_on(), period=db.get(f"{mode}_period"), version=db.get(f"{mode}_strategy"),
+                kill=db.kill_switch_on(), spread=_spread_note(db, mode), period=db.get(f"{mode}_period"), version=db.get(f"{mode}_strategy"),
                 today=datetime.now(LOCAL).date().isoformat())
 
 

@@ -99,6 +99,18 @@ FTMO starts hit the max loss. Nasdaq 2024-2026 is now used up. The assumed sprea
 grew with the index to about 4 points; with 2 points PF would be 1.27, but that
 was calculated afterwards and does not change the verdict.
 
+Nico decided on 21 Dec 2026 to let it run on paper anyway, to collect new data:
+
+| Part | File |
+| --- | --- |
+| Second paper bot, own process and own journal mode `nasdaq` | `smcbot/live/nasdaq.py`, `scripts/run_nasdaq_paper.py` |
+
+It needs MT5 open (symbol `USTEC` on MetaQuotes-Demo). That server quotes a flat
+0.9 point spread and cannot trade indices, so the bot charges at least 1.8 points
+and logs the live spread and the result with backtest costs next to it. Checked on
+four stretches of 2022: 20 of 20 trades identical to the backtest. US half days
+and holidays are skipped.
+
 ## How spec v1 is read in code
 
 Spec v1.1 (19 Dec 2026): Nico chose two target changes because v1 gave only 78 filled trades in 2019-2023 (needs 150). Decided on trade counts only, before any profit figure was seen (`scripts/count_variants.py`). v1.1 gives 181.

@@ -75,3 +75,13 @@ def test_cockpit_data_is_embedded_safely_and_static_needs_login(client):
     blob = page.split('id="data">')[1].split("</script>")[0]
     assert "<" not in blob
     assert client.get("/static/cockpit.js").status_code == 200
+
+
+def test_nasdaq_bot_has_its_own_account_and_banner(client):
+    login(client)
+    page = client.get("/?mode=nasdaq").text
+    assert "Schlusstest 2024 bis 2026 nicht bestanden" in page and "PF 1.01" not in page
+    assert '"mode": "nasdaq"' in page and "EURUSD" not in page
+    for url in ("/kalender", "/setups", "/trades", "/system"):
+        assert client.get(url + "?mode=nasdaq").status_code == 200
+    assert "PF 1.01" in client.get("/?mode=paper").text

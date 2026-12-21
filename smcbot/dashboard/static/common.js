@@ -3,7 +3,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const pct = (x, d = 2) => (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(x).toFixed(d).replace('.', ',') + ' %';
 const rr = x => (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(x).toFixed(2).replace('.', ',') + 'R';
 const cls = x => x > 0 ? 'up' : x < 0 ? 'down' : 'muted';
-const MKT = {XAUUSD: ['Gold', 'Au', 'var(--orange)'], EURUSD: ['Euro / Dollar', '€$', 'var(--blue)'], GBPUSD: ['Pfund / Dollar', '£$', 'var(--aqua)']};
+const MKT = {XAUUSD: ['Gold', 'Au', 'var(--orange)'], EURUSD: ['Euro / Dollar', '€$', 'var(--blue)'], GBPUSD: ['Pfund / Dollar', '£$', 'var(--aqua)'], NAS100: ['Nasdaq 100', 'NQ', '#9887ef']};
 const mkt = s => MKT[s] || [s, s.slice(0, 2), 'var(--ink2)'];
 const dt = s => { const d = new Date(s); return d.toLocaleString('de-CH', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}); };
 const dayFmt = s => new Date(s + 'T12:00:00').toLocaleDateString('de-CH', {day: 'numeric', month: 'short'});

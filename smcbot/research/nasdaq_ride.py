@@ -29,19 +29,32 @@ FIRST_CHECK, LAST_CHECK = 30, 330      # minutes after 09:30
 RISK = 0.75
 
 
+def breakout(price: float, day_open: float, prev_close: float, usual_move: float) -> int:
+    """+1 / -1 if the price is unusually far above / below open and previous close, else 0."""
+    if price > max(day_open, prev_close) * (1 + BAND * usual_move):
+        return 1
+    if price < min(day_open, prev_close) * (1 - BAND * usual_move):
+        return -1
+    return 0
+
+
+def follow_stop(o, l, c, i: int, last: int, entry: float, stop_dist: float, slip: float) -> tuple[float, int, str] | None:
+    """Long from bar i. (exit price, bar, reason) if the stop is hit up to bar `last`, else None."""
+    stop, reason = entry - stop_dist, "stop"
+    for m in range(i, last + 1):
+        if l[m] <= stop:
+            return (min(stop, o[m]) if m > i else stop) - slip, m, reason
+        if c[m] > entry + stop_dist:
+            stop, reason = entry, "breakeven"
+    return None
+
+
 def ride(mk: Market, day_open: float, i: int, last: int, stop_dist: float, cost_mult: float = 1.0) -> Trade:
     spread = SPREAD_SHARE * day_open * cost_mult
     slip = spread / 2
     entry = mk.o[i] + spread + slip
-    stop, exit_, j = entry - stop_dist, None, last
-    for m in range(i, last + 1):
-        if mk.l[m] <= stop:
-            exit_, j = (min(stop, mk.o[m]) if m > i else stop) - slip, m
-            break
-        if mk.c[m] > entry + stop_dist:
-            stop = entry
-    if exit_ is None:
-        exit_ = mk.c[last] - slip
+    hit = follow_stop(mk.o, mk.l, mk.c, i, last, entry, stop_dist, slip)
+    exit_, j = hit[:2] if hit else (mk.c[last] - slip, last)
     return Trade("ride", 1, i, j, entry, stop_dist, (exit_ - entry) / stop_dist)
 
 
@@ -55,14 +68,13 @@ def ride_to_close(mk: Market, cost_mult: float = 1.0) -> list[Trade]:
         if np.isnan([atr[k], prev[k], usual[k, 0]]).any():
             continue
         for m in range(FIRST_CHECK - 1, LAST_CHECK, STEP):    # last closed minute
-            up = mk.close[k, m] > max(opens[k], prev[k]) * (1 + BAND * usual[k, m])
-            down = mk.close[k, m] < min(opens[k], prev[k]) * (1 - BAND * usual[k, m])
-            if up:
+            side = breakout(mk.close[k, m], opens[k], prev[k], usual[k, m])
+            if side > 0:
                 start = day + pd.Timedelta(hours=9, minutes=30)
                 i = mk.index_at(start + pd.Timedelta(minutes=m + 1))
                 last = mk.index_at(start + pd.Timedelta(minutes=LAST_MINUTE + 1)) - 1
                 if i < last:
                     trades.append(ride(mk, opens[k], i, last, STOP_ATR * atr[k], cost_mult))
-            if up or down:
+            if side:
                 break
     return trades

@@ -26,6 +26,9 @@ from .views import as_script, snapshot
 
 BANNER = "DEMO \u00b7 Lernprojekt \u00b7 Diese Strategie war im Backtest nicht profitabel (PF 1.01). Kein echtes Geld."
 
+NASDAQ_BANNER = ("PAPER \u00b7 Test \u00b7 Schlusstest 2024 bis 2026 nicht bestanden (PF 1.11, n\u00f6tig 1.15). "
+                 "Kein echtes Geld.")
+
 REASONS = {
     "no_target_1_5r": "kein Ziel mit 1.5R", "price_already_past_entry": "Preis schon über Entry",
     "bad_stop": "Stop ungültig", "news": "News-Sperre", "bias": "gegen Trendfilter",
@@ -33,15 +36,17 @@ REASONS = {
     "same_risk_group_open": "EURUSD/GBPUSD zählt als eine Position", "max_open_risk": "offenes Risiko über 2%",
     "daily_loss_count": "2 Verluste heute", "daily_loss_pct": "Tagesverlust -1.5% erreicht",
     "kill_switch": "Not-Aus aktiv", "spread_too_wide": "Spread zu hoch", "data_late": "zu spät erkannt (Datenlücke)",
+    "down_day": "Ausbruch nach unten, kein Trade",
 }
 DECISIONS = {"approved": "freigegeben", "vetoed": "abgelehnt", "skipped": "Regel-Filter"}
 STATUS = {"closed": "geschlossen", "expired": "nicht gefüllt (abgelaufen)", "cancelled_extreme": "storniert (Extrem)",
-          "cancelled_news": "storniert (News)", "excluded": "ausgeschlossen (Datenlücke)", "kill_switch": "storniert (Not-Aus)", "data_late": "zu spät", "filled": "offen", "pending": "wartet", "no_data": "keine Daten"}
+          "cancelled_news": "storniert (News)", "excluded": "ausgeschlossen (Datenlücke)", "kill_switch": "storniert (Not-Aus)", "data_late": "zu spät", "filled": "offen", "pending": "wartet", "no_data": "keine Daten",
+          "cancelled_kill": "storniert (Not-Aus)"}
 EXITS = {"stop": "Stop", "breakeven": "Breakeven", "tp1_then_stop": "TP1, Rest Stop", "tp2": "TP2",
          "target": "Ziel", "time_exit": "Zeit-Exit 16:00 NY", "end_of_data": "Datenende"}
 BOTS = [("feed", "Datenfeed"), ("scanner", "Scanner"), ("rater", "Rater"), ("risk", "Risk Manager"),
         ("executor", "Executor"), ("tracker", "Tracker")]
-MODES = {"paper": "Paper-Konto (Live-Kurse)", "replay": "Replay (alte Daten)", "demo": "Demo-Konto (MT5)"}
+MODES = {"paper": "SMC-Bot (Paper)", "nasdaq": "Nasdaq-Bot (Paper)", "replay": "Replay (alte Daten)", "demo": "Demo-Konto (MT5)"}
 
 STATIC = Path(__file__).parent / "static"
 
@@ -93,10 +98,12 @@ def create_app(db_path: str, password_hash: str, secret: str, secure_cookie: boo
                f'<select id="mode" name="mode" onchange="this.form.submit()">{opts}</select></form>')
         js = "".join(f'<script src="/static/{n}"></script>' for n in (("common.js",) + scripts if scripts else ()))
         dat = f'<script type="application/json" id="data">{as_script(data)}</script>' if data is not None else ""
+        name = "Nasdaq-Bot" if mode == "nasdaq" else "SMC-Bot"
+        banner = NASDAQ_BANNER if mode == "nasdaq" else BANNER
         html = (f'<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" '
-                f'content="width=device-width,initial-scale=1"><title>{escape(title)} · SMC-Bot</title>'
-                f'<link rel="stylesheet" href="/static/dash.css"></head><body><div class="banner">{escape(BANNER)}</div>'
-                f'<nav><span class="brand"><i></i>SMC-Bot</span>{nav}<span class="sp"></span>{sel}<a href="/logout" class="minor">Abmelden</a></nav>'
+                f'content="width=device-width,initial-scale=1"><title>{escape(title)} · {name}</title>'
+                f'<link rel="stylesheet" href="/static/dash.css"></head><body><div class="banner">{escape(banner)}</div>'
+                f'<nav><span class="brand"><i></i>{name}</span>{nav}<span class="sp"></span>{sel}<a href="/logout" class="minor">Abmelden</a></nav>'
                 f'<main>{body}</main>{dat}{js}</body></html>')
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"})
 
@@ -146,6 +153,8 @@ def create_app(db_path: str, password_hash: str, secret: str, secure_cookie: boo
               f'{"AKTIV, keine neuen Orders" if kill else "aus, Bots dürfen handeln"}</b></p>'
               f'<button type="submit" class="{"calm" if kill else "danger"}">'
               f'{"Not-Aus aufheben" if kill else "Not-Aus: alles stoppen"}</button></form>')
+        grade_note = ("Risiko 0,75 % pro Trade, höchstens ein Trade pro Tag. "
+                      if mode == "nasdaq" else "Die Note A/B/C wird nur aufgezeichnet und filtert nichts. ")
         body = (f'<h1 id="title">{escape(MODES[mode])}</h1><p class="sub" id="subtitle"></p>'
                 '<div class="grid" id="kpis" style="margin-bottom:14px"></div>'
                 '<div class="grid">'
@@ -159,7 +168,7 @@ def create_app(db_path: str, password_hash: str, secret: str, secure_cookie: boo
                 '<section class="panel c6"><h2>Letzte Trades <span class="sp"></span><a class="dim" style="font-size:13px" '
                 f'href="/trades?mode={mode}">alle</a></h2><div id="recent"></div></section>'
                 '</div><p class="foot">Alle Zahlen nach Spread, Kommission und Slippage. Kontostand in Prozent, Start = 100 %. '
-                'Die Note A/B/C wird nur aufgezeichnet und filtert nichts. Zeiten in Schweizer Zeit.</p>')
+                f'{grade_note}Zeiten in Schweizer Zeit.</p>')
         return page(request, "Cockpit", body, "/", ("cockpit.js",), snapshot(db, mode))
 
     @app.get("/kalender", response_class=HTMLResponse)

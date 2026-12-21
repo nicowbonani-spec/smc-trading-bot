@@ -22,6 +22,10 @@ class Feed:
         """Closed M1 bars with open time >= since."""
         raise NotImplementedError
 
+    def quote(self, symbol: str) -> tuple[float, float] | None:
+        """Current (bid, ask), or None if the feed only has bars."""
+        return None
+
     def describe(self) -> str:
         return type(self).__name__
 
@@ -77,6 +81,10 @@ class MT5Feed(Feed):
         if df.empty:
             return df
         return df[(df.index >= since) & (df.index + MIN <= now)]
+
+    def quote(self, symbol):
+        tick = self.mt5.symbol_info_tick(self.names[symbol])
+        return (tick.bid, tick.ask) if tick and tick.bid > 0 and tick.ask >= tick.bid else None
 
     def describe(self):
         return f"MT5 ({self.server})"
