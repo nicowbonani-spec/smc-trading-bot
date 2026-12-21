@@ -41,11 +41,14 @@ def check_data(args) -> None:
     keep = [r.symbol for r in rows if r.ok]
     out = ["# Spec v3: Datenprüfung", "",
            "Prüft nur die Datenqualität 2007 bis 2023, keine Gewinne. Regeln: Daten ab spätestens 1.1.2007, "
-           "mindestens 95% der Handelstage, höchstens 0.5% fehlerhafte Zeilen, höchstens 6 Roll-Lücken pro Jahr.", "",
-           "| Markt | Symbol | Daten ab | Abdeckung | Roll-Lücken | Ergebnis |", "| --- | --- | --- | --- | --- | --- |"]
+           "mindestens 95% der Handelstage, höchstens 0.5% fehlerhafte Zeilen, höchstens 6 Roll-Lücken pro Jahr. "
+           "Hoch/Tief-Abweichungen bis 0.1% werden vorher repariert (Entscheid Nico, 21.12.2026).", "",
+           "| Markt | Symbol | Daten ab | Abdeckung | Roll-Lücken | repariert | Ergebnis |",
+           "| --- | --- | --- | --- | --- | --- | --- |"]
     for r in rows:
         first = r.first.date() if r.first is not None else "-"
-        out.append(f"| {T.BY_SYMBOL[r.symbol].name} | {r.symbol} | {first} | {r.coverage:.0%} | {r.rolls} | "
+        rep = tables[r.symbol].attrs.get("repaired", 0) if r.symbol in tables else 0
+        out.append(f"| {T.BY_SYMBOL[r.symbol].name} | {r.symbol} | {first} | {r.coverage:.0%} | {r.rolls} | {rep} | "
                    f"{'ok' if r.ok else 'RAUS: ' + r.reason} |")
     out += ["", f"**{len(keep)} von {len(rows)} Märkten** gehen in den Test.", ""]
     groups = sorted({T.BY_SYMBOL[s].group for s in keep})

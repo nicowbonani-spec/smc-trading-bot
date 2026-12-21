@@ -123,6 +123,27 @@ def load_stooq_csv(path: Path) -> pd.DataFrame:
     return df[["open", "high", "low", "close"]].astype(float)
 
 
+REPAIR_TOL = 0.001   # Nico, 21 Dec 2026: repair high/low misses up to 0.1% of price
+
+
+def repair_small(df: pd.DataFrame, tol: float = REPAIR_TOL) -> tuple[pd.DataFrame, int]:
+    """Widen high/low to contain open and close where they miss by at most tol.
+
+    Rule change chosen by Nico on 21 Dec 2026, before any v3 result was seen:
+    Yahoo daily bars often have a close a hair outside the high/low (rounding,
+    different snapshot times). Larger misses stay and count as bad rows.
+    """
+    out = df.copy()
+    top = out[["open", "close"]].max(axis=1)
+    bot = out[["open", "close"]].min(axis=1)
+    up = (top > out["high"]) & ((top - out["high"]) <= tol * top)
+    dn = (bot < out["low"]) & ((out["low"] - bot) <= tol * bot)
+    out.loc[up, "high"] = top[up]
+    out.loc[dn, "low"] = bot[dn]
+    out.attrs = dict(df.attrs, repaired=int((up | dn).sum()))
+    return out, int((up | dn).sum())
+
+
 def series_kind(symbol: str, df: pd.DataFrame) -> str:
     """'future' (continuous futures, may have roll gaps) or 'cash'. A data folder's
     source.csv overrides the default from MARKETS (e.g. Yahoo has cash ^GSPC)."""
@@ -143,7 +164,7 @@ def load_folder(folder: Path) -> tuple[dict[str, pd.DataFrame], list[str]]:
     for p in sorted(folder.glob("*_d.csv")):
         sym = symbol_from_filename(p.name)
         if sym in BY_SYMBOL:
-            found[sym] = load_stooq_csv(p)
+            found[sym], _ = repair_small(load_stooq_csv(p))
             if sym in kinds:
                 found[sym].attrs["kind"] = kinds[sym]
     missing = [m.symbol for m in MARKETS if m.symbol not in found]

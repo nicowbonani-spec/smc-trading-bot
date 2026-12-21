@@ -118,3 +118,10 @@ def test_source_csv_sets_series_kind(tmp_path):
     assert "es.f" in tables and T.series_kind("es.f", tables["es.f"]) == "cash"
     assert T.series_kind("es.f", tables["es.f"].loc[:"2010-01-01"]) == "cash"
     assert "eurusd" in missing
+
+
+def test_repair_small_fixes_only_tiny_misses():
+    df = pd.DataFrame({"open": [100.0, 100.0], "high": [101.0, 101.0], "low": [99.0, 99.0],
+                       "close": [101.05, 103.0]}, index=pd.bdate_range("2020-01-01", periods=2))
+    out, n = T.repair_small(df)
+    assert n == 1 and out["high"].iloc[0] == 101.05 and out["high"].iloc[1] == 101.0
