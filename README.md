@@ -60,6 +60,22 @@ python scripts/make_password_hash.py       # once: dashboard password into .env
 python scripts/run_dashboard.py            # http://127.0.0.1:8050
 ```
 
+Step 2 (paper account with live prices, Nico 21 Dec 2026: no broker demo for now):
+
+| Part | File |
+| --- | --- |
+| Price feeds: MT5 terminal (prices only) or stored bars | `smcbot/live/feed.py` |
+| Paper executor: backtest fill model on live bars | `smcbot/live/paper.py` |
+| Live runner: new bars, M15 scans, risk, orders, restart from the journal | `smcbot/live/runner.py` |
+
+```
+python scripts/run_paper.py --test-from 2023-06-05 --test-days 5   # dry run on stored data
+python scripts/run_paper.py                                        # live, MT5 open and logged in
+```
+
+MT5 only delivers prices here; no order is sent to it. A later MT5 demo
+executor only has to offer the same `place`, `cancel_pending` and `update`.
+
 The dashboard only binds to 127.0.0.1 or a Tailscale address (100.64.0.0/10)
 and needs the password on every page.
 

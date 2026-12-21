@@ -14,12 +14,15 @@ import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 from html import escape
+from pathlib import Path
 
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 
 from ..live.db import DB
 from . import auth
+from .views import as_script, snapshot
 
 BANNER = "DEMO \u00b7 Lernprojekt \u00b7 Diese Strategie war im Backtest nicht profitabel (PF 1.01). Kein echtes Geld."
 
@@ -38,32 +41,10 @@ EXITS = {"stop": "Stop", "breakeven": "Breakeven", "tp1_then_stop": "TP1, Rest S
          "target": "Ziel", "time_exit": "Zeit-Exit 16:00 NY", "end_of_data": "Datenende"}
 BOTS = [("feed", "Datenfeed"), ("scanner", "Scanner"), ("rater", "Rater"), ("risk", "Risk Manager"),
         ("executor", "Executor"), ("tracker", "Tracker")]
-MODES = {"replay": "Replay (alte Daten)", "demo": "Demo-Konto"}
+MODES = {"paper": "Paper-Konto (Live-Kurse)", "replay": "Replay (alte Daten)", "demo": "Demo-Konto (MT5)"}
 
-CSS = """
-:root{--bg:#f6f6f4;--card:#fff;--ink:#191919;--ink2:#666;--line:#e3e3e0;--blue:#257de0;--good:#0a7d24;--bad:#c62828;--warn:#9a6a00}
-@media (prefers-color-scheme:dark){:root{--bg:#121212;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#2c2c2c;--blue:#338ced;--good:#3cc25a;--bad:#ef6b6b;--warn:#e0a63a}}
-*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
-.banner{position:sticky;top:0;z-index:5;background:#b3261e;color:#fff;font-weight:600;padding:8px 14px;text-align:center;font-size:14px}
-nav{display:flex;gap:4px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--card)}
-nav a{color:var(--ink2);text-decoration:none;padding:6px 10px;border-radius:8px}nav a.on{background:var(--bg);color:var(--ink);font-weight:600}
-nav .sp{flex:1}main{max-width:1100px;margin:0 auto;padding:16px 14px 40px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
-.k{color:var(--ink2);font-size:13px}.v{font-size:24px;font-weight:650;margin-top:2px}
-h1{font-size:20px;margin:4px 0 14px}h2{font-size:16px;margin:22px 0 8px}
-table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px}
-th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--ink2);font-weight:600;font-size:13px}
-.wrap{overflow-x:auto}.num{text-align:right;font-variant-numeric:tabular-nums}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
-.ok{background:var(--good)}.old{background:var(--warn)}.no{background:var(--bad)}
-.pos{color:var(--good)}.neg{color:var(--bad)}.muted{color:var(--ink2)}
-button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
-button.danger{background:var(--bad);color:#fff;border:none}
-form.inline{display:inline}select{font:inherit;padding:5px;border-radius:8px}
-.login{max-width:340px;margin:60px auto}.login input{width:100%;font:inherit;padding:9px;margin:8px 0 12px;border-radius:8px;border:1px solid var(--line)}
-svg text{fill:var(--ink2);font-size:11px}
-"""
+STATIC = Path(__file__).parent / "static"
+
 
 
 def _fmt_t(s: str | None) -> str:
@@ -94,54 +75,34 @@ def _r(x: float | None) -> str:
     return f'<span class="{cls}">{x:+.2f}R</span>'
 
 
-def equity_svg(points: list[tuple[str, float]], w=1000, h=220) -> str:
-    """Equity in % of the start balance, one 2px line, a tooltip per point."""
-    if len(points) < 2:
-        return '<p class="muted">Noch zu wenige geschlossene Trades für eine Kurve.</p>'
-    vals = [v for _, v in points]
-    lo, hi = min(vals + [100.0]), max(vals + [100.0])
-    pad = (hi - lo) * 0.1 or 0.5
-    lo, hi = lo - pad, hi + pad
-    L, R, T, B = 48, 10, 10, 24
-    x = lambda i: L + (w - L - R) * i / (len(points) - 1)
-    y = lambda v: T + (h - T - B) * (hi - v) / (hi - lo)
-    path = " ".join(f"{'M' if i == 0 else 'L'}{x(i):.1f},{y(v):.1f}" for i, (_, v) in enumerate(points))
-    ticks = [lo + (hi - lo) * k / 4 for k in range(5)]
-    grid = "".join(f'<line x1="{L}" x2="{w - R}" y1="{y(t):.1f}" y2="{y(t):.1f}" stroke="var(--line)"/>'
-                   f'<text x="{L - 6}" y="{y(t) + 4:.1f}" text-anchor="end">{t:.1f}%</text>' for t in ticks)
-    base = f'<line x1="{L}" x2="{w - R}" y1="{y(100):.1f}" y2="{y(100):.1f}" stroke="var(--ink2)" stroke-dasharray="3 3"/>'
-    hits = "".join(f'<circle cx="{x(i):.1f}" cy="{y(v):.1f}" r="7" fill="transparent">'
-                   f'<title>{_fmt_t(t)}: {v:.2f}%</title></circle>' for i, (t, v) in enumerate(points))
-    labels = (f'<text x="{L}" y="{h - 6}">{_fmt_t(points[0][0])[:8]}</text>'
-              f'<text x="{w - R}" y="{h - 6}" text-anchor="end">{_fmt_t(points[-1][0])[:8]}</text>')
-    return (f'<svg viewBox="0 0 {w} {h}" width="100%" role="img" aria-label="Kontostand in Prozent">'
-            f'{grid}{base}<path d="{path}" fill="none" stroke="var(--blue)" stroke-width="2"/>{hits}{labels}</svg>')
-
-
 def create_app(db_path: str, password_hash: str, secret: str, secure_cookie: bool = False) -> FastAPI:
     if not password_hash or not secret:
         raise ValueError("DASHBOARD_PASSWORD_HASH and DASHBOARD_SECRET must be set (see README)")
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
     db = DB(db_path)
     cookie = "smcbot_session"
 
-    def page(request: Request, title: str, body: str, active: str) -> HTMLResponse:
-        mode = request.query_params.get("mode") or db.get("dashboard_mode", "demo")
-        tabs = [("/", "Übersicht"), ("/setups", "Setups"), ("/trades", "Trades"), ("/system", "System")]
-        nav = "".join(f'<a href="{u}?mode={mode}" class="{"on" if u == active else ""}">{n}</a>' for u, n in tabs)
+    def page(request: Request, title: str, body: str, active: str, scripts: tuple = (), data: dict | None = None) -> HTMLResponse:
+        mode = _mode(request)
+        tabs = [("/", "Cockpit", ""), ("/kalender", "Kalender", ""), ("/setups", "Setups", "minor"),
+                ("/trades", "Trades", "minor"), ("/system", "System", "minor")]
+        nav = "".join(f'<a href="{u}?mode={mode}" class="{c} {"on" if u == active else ""}">{n}</a>' for u, n, c in tabs)
         opts = "".join(f'<option value="{k}" {"selected" if k == mode else ""}>{v}</option>' for k, v in MODES.items())
-        sel = (f'<form class="inline" method="get" action="{active}"><select name="mode" onchange="this.form.submit()">'
-               f'{opts}</select></form>')
+        sel = (f'<form method="get" action="{active}"><label class="dim" for="mode" style="font-size:13px;margin-right:6px">Konto</label>'
+               f'<select id="mode" name="mode" onchange="this.form.submit()">{opts}</select></form>')
+        js = "".join(f'<script src="/static/{n}"></script>' for n in (("common.js",) + scripts if scripts else ()))
+        dat = f'<script type="application/json" id="data">{as_script(data)}</script>' if data is not None else ""
         html = (f'<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" '
                 f'content="width=device-width,initial-scale=1"><title>{escape(title)} · SMC-Bot</title>'
-                f'<style>{CSS}</style></head><body><div class="banner">{escape(BANNER)}</div>'
-                f'<nav>{nav}<span class="sp"></span>{sel}<a href="/logout">Abmelden</a></nav>'
-                f'<main>{body}</main></body></html>')
+                f'<link rel="stylesheet" href="/static/dash.css"></head><body><div class="banner">{escape(BANNER)}</div>'
+                f'<nav><span class="brand"><i></i>SMC-Bot</span>{nav}<span class="sp"></span>{sel}<a href="/logout" class="minor">Abmelden</a></nav>'
+                f'<main>{body}</main>{dat}{js}</body></html>')
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"})
 
     @app.middleware("http")
     async def require_login(request: Request, call_next):
-        if request.url.path in ("/login",) or auth.session_ok(request.cookies.get(cookie), secret):
+        if request.url.path in ("/login", "/static/dash.css") or auth.session_ok(request.cookies.get(cookie), secret):
             return await call_next(request)
         return RedirectResponse("/login", status_code=303)
 
@@ -149,8 +110,8 @@ def create_app(db_path: str, password_hash: str, secret: str, secure_cookie: boo
     def login_form(error: str = ""):
         msg = '<p class="neg">Falsches Passwort.</p>' if error else ""
         return HTMLResponse(f'<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" '
-                            f'content="width=device-width,initial-scale=1"><title>Anmelden</title><style>{CSS}</style>'
-                            f'</head><body><div class="banner">{escape(BANNER)}</div><div class="login card">'
+                            f'content="width=device-width,initial-scale=1"><title>Anmelden</title><link rel="stylesheet" href="/static/dash.css">'
+                            f'</head><body><div class="banner">{escape(BANNER)}</div><div class="login panel">'
                             f'<h1>SMC-Bot anmelden</h1>{msg}<form method="post" action="/login">'
                             f'<label class="k">Passwort</label><input type="password" name="password" autofocus>'
                             f'<button type="submit">Anmelden</button></form></div></body></html>')
@@ -172,73 +133,48 @@ def create_app(db_path: str, password_hash: str, secret: str, secure_cookie: boo
         return r
 
     def _mode(request: Request) -> str:
-        m = request.query_params.get("mode") or db.get("dashboard_mode", "demo")
-        return m if m in MODES else "demo"
+        m = request.query_params.get("mode") or db.get("dashboard_mode", "paper")
+        return m if m in MODES else "paper"
 
     @app.get("/", response_class=HTMLResponse)
-    def overview(request: Request):
+    def cockpit(request: Request):
         mode = _mode(request)
-        tr = db.rows("SELECT * FROM trades WHERE mode=? AND r IS NOT NULL ORDER BY exit_time", (mode,))
-        eq = 100.0
-        for t in tr:
-            eq *= 1 + (t["pnl_pct"] or 0) / 100
-        n_set = db.rows("SELECT decision, count(*) n FROM setups WHERE mode=? GROUP BY decision", (mode,))
-        counts = {r["decision"]: r["n"] for r in n_set}
-        wins = sum(1 for t in tr if t["r"] > 0)
-        gross_w = sum(t["r"] for t in tr if t["r"] > 0)
-        gross_l = -sum(t["r"] for t in tr if t["r"] < 0)
-        pf = f"{gross_w / gross_l:.2f}" if gross_l else "–"
-        last_day = tr[-1]["exit_time"][:10] if tr else None
-        day_pnl = sum(t["pnl_pct"] or 0 for t in tr if last_day and t["exit_time"].startswith(last_day))
         kill = db.kill_switch_on()
-        period = db.get(f"{mode}_period")
-        cards = [("Kontostand", f"{eq - 100:+.2f}%", "seit Start"),
-                 ("Trades", str(len(tr)), f"{wins} Gewinner" if tr else "noch keine"),
-                 ("Profit-Faktor", pf, "unter 1 = Verlust"),
-                 ("Letzter Handelstag", _pct(day_pnl) if last_day else "–", "Tageslimit -1.5%"),
-                 ("Setups gefunden", str(sum(counts.values())),
-                  f"{counts.get('approved', 0)} freigegeben, {counts.get('vetoed', 0)} abgelehnt")]
-        grid = "".join(f'<div class="card"><div class="k">{k}</div><div class="v">{v}</div>'
-                       f'<div class="k">{s}</div></div>' for k, v, s in cards)
-        now = datetime.now(timezone.utc)
-        hb = {r["bot"]: r for r in db.rows("SELECT * FROM heartbeats WHERE mode=?", (mode,))}
-        lights = ""
-        for bot, name in BOTS:
-            r = hb.get(bot)
-            if r is None:
-                cls, txt = "no", "kein Lebenszeichen"
-            else:
-                age = now - datetime.fromisoformat(r["at"])
-                cls = "ok" if age < timedelta(minutes=5) or mode == "replay" else "old"
-                txt = f"zuletzt {_fmt_t(r['at'])} UTC"
-                if r["market_time"]:
-                    txt += f" · Marktzeit {_fmt_t(r['market_time'])}"
-            lights += f'<tr><td><span class="dot {cls}"></span>{name}</td><td class="muted">{txt}</td></tr>'
-        open_rows = db.rows("SELECT * FROM trades WHERE mode=? AND status IN ('pending','filled')", (mode,))
-        opens = "".join(f"<tr><td>{escape(t['symbol'])}</td><td>{'Long' if t['side'] == 1 else 'Short'}</td>"
-                        f"<td>{STATUS.get(t['status'], t['status'])}</td></tr>" for t in open_rows) \
-            or '<tr><td class="muted" colspan="3">Keine offenen Positionen</td></tr>'
-        ks = (f'<form method="post" action="/kill"><input type="hidden" name="mode" value="{mode}">'
+        ks = (f'<form method="post" action="/kill" class="kill"><input type="hidden" name="mode" value="{mode}">'
               f'<input type="hidden" name="state" value="{"off" if kill else "on"}">'
-              f'<button class="{"" if kill else "danger"}" type="submit">'
+              f'<p style="margin:0 0 10px">Not-Aus: <b class="{"down" if kill else "up"}">'
+              f'{"AKTIV, keine neuen Orders" if kill else "aus, Bots dürfen handeln"}</b></p>'
+              f'<button type="submit" class="{"calm" if kill else "danger"}">'
               f'{"Not-Aus aufheben" if kill else "Not-Aus: alles stoppen"}</button></form>')
-        curve = []
-        e = 100.0
-        for t in tr:
-            e *= 1 + (t["pnl_pct"] or 0) / 100
-            curve.append((t["exit_time"], e))
-        body = (f'<h1>Übersicht · {MODES[mode]}</h1>'
-                + (f'<p class="muted">Zeitraum: {escape(period)}</p>' if period else "")
-                + f'<div class="grid">{grid}</div><h2>Kontostand in % (Start = 100%)</h2>'
-                f'<div class="card">{equity_svg(curve)}</div>'
-                f'<h2>Bots</h2><table>{lights}</table>'
-                f'<h2>Offene Positionen</h2><table><tr><th>Markt</th><th>Richtung</th><th>Status</th></tr>{opens}</table>'
-                f'<h2>Not-Aus</h2><div class="card"><p>Status: <b class="{"neg" if kill else "pos"}">'
-                f'{"AKTIV, keine neuen Orders" if kill else "aus, Bots dürfen handeln"}</b></p>{ks}</div>')
-        return page(request, "Übersicht", body, "/")
+        body = (f'<h1 id="title">{escape(MODES[mode])}</h1><p class="sub" id="subtitle"></p>'
+                '<div class="grid" id="kpis" style="margin-bottom:14px"></div>'
+                '<div class="grid">'
+                '<section class="panel c8"><h2>Kontostand in % <span class="sp"></span><span class="seg" id="ranges"></span></h2>'
+                '<div class="chart" id="eq"><svg height="260" aria-label="Kontostand in Prozent"></svg><div class="tip" id="eqtip"></div></div></section>'
+                '<section class="panel c4"><h2>Trades nach Markt</h2><div id="donut"></div></section>'
+                '<section class="panel c8"><h2>Neueste Setups <span class="sp"></span><a class="dim" style="font-size:13px" '
+                f'href="/setups?mode={mode}">alle</a></h2><div id="signals"></div></section>'
+                f'<section class="panel c4"><h2>Bots</h2><div class="bots" id="bots"></div>{ks}</section>'
+                '<section class="panel c6"><h2>Ergebnis pro Woche</h2><div id="weeks"></div></section>'
+                '<section class="panel c6"><h2>Letzte Trades <span class="sp"></span><a class="dim" style="font-size:13px" '
+                f'href="/trades?mode={mode}">alle</a></h2><div id="recent"></div></section>'
+                '</div><p class="foot">Alle Zahlen nach Spread, Kommission und Slippage. Kontostand in Prozent, Start = 100 %. '
+                'Die Note A/B/C wird nur aufgezeichnet und filtert nichts. Zeiten in Schweizer Zeit.</p>')
+        return page(request, "Cockpit", body, "/", ("cockpit.js",), snapshot(db, mode))
+
+    @app.get("/kalender", response_class=HTMLResponse)
+    def kalender(request: Request):
+        mode = _mode(request)
+        body = ('<div class="cal-head" id="head"></div>'
+                '<div class="cal-nav" id="nav"><button type="button" data-v="-1">‹ Vormonat</button>'
+                '<button type="button" data-v="now">Heute</button><button type="button" data-v="1">Nächster Monat ›</button></div>'
+                '<div class="grid" id="mk" style="margin-bottom:18px"></div><div class="cal" id="cal"></div>'
+                '<p class="foot">Tagesergebnis nach dem Schliessdatum der Trades, in Schweizer Zeit, in Prozent des Kontos. '
+                'Grün = Tag im Plus, rot = im Minus. Vergangene Ergebnisse sagen nichts über die Zukunft.</p>')
+        return page(request, "Kalender", body, "/kalender", ("kalender.js",), snapshot(db, mode))
 
     @app.post("/kill")
-    def kill(state: str = Form(...), mode: str = Form("demo")):
+    def kill(state: str = Form(...), mode: str = Form("paper")):
         db.set("kill_switch", "on" if state == "on" else "off")
         db.event(datetime.now(timezone.utc), mode, "dashboard", "kill_switch",
                  "Not-Aus eingeschaltet" if state == "on" else "Not-Aus aufgehoben")

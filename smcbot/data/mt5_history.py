@@ -77,8 +77,11 @@ def download_m1(mt5, symbol: str, start: datetime, end: datetime, clock: BrokerC
     t = start
     while t < end:
         t2 = min(t + timedelta(days=chunk_days), end)
-        # MT5 expects the range in broker wall-clock time, passed as naive datetimes
-        s_srv, e_srv = clock.utc_to_server(t), clock.utc_to_server(t2)
+        # MT5 expects the range in broker wall-clock time. The Python package
+        # reads a naive datetime as the PC's local time and shifts it, so the
+        # wall-clock value is labelled UTC, which it passes through unchanged.
+        s_srv = clock.utc_to_server(t).replace(tzinfo=UTC)
+        e_srv = clock.utc_to_server(t2).replace(tzinfo=UTC)
         rates = mt5.copy_rates_range(symbol, mt5.TIMEFRAME_M1, s_srv, e_srv)
         if rates is not None and len(rates):
             frames.append(bars_to_frame(rates, info.point, clock))
