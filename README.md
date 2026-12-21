@@ -94,6 +94,20 @@ Where the spec left room, the code makes one choice (also in the docstring of `d
 - News: only the US jobs report until a calendar file `data/news/events.csv` exists.
 - Spread filter: not testable on HistData (fixed spread); it lives in the live risk manager.
 
+## Spec v4.1: TJR 2026 on S&P 500 and Nasdaq (21 Dec 2026)
+
+v4 failed step 1 and found none of TJR's four video trades; v4.1 (same day) corrects the rules on the five video days only.
+Rules and pass criteria: https://claude.ai/artifact/4qw4USsUoqiev2DKri1nsc (fixed before any index data was loaded).
+Code: `smcbot/strategy/tjr.py`, `smcbot/backtest/tjr_test.py`, news days in `config/us_news_days.csv`.
+
+```
+python scripts/fetch_histdata.py --symbols SPXUSD NSXUSD --start-year 2019 --end-year 2023
+python scripts/import_histdata.py --symbols SPXUSD NSXUSD
+python scripts/run_tjr.py check-data
+python scripts/run_tjr.py step1 --confirm-once     # 2019-2023, once
+python scripts/run_tjr.py step2 --confirm-once     # 2024-26, once, locked until step 1 passes
+```
+
 ## Run
 
 ```
@@ -103,3 +117,6 @@ python scripts/check_data.py            # gate 1
 python scripts/find_setups.py           # phase 2: setups 2019-2023, review sample
 python scripts/build_review_page.py     # reports/setup_review.html
 ```
+
+Exploratory exit variants of v4.1 (early partial profit, Nasdaq only) on 2019-2023, no proof: `python scripts/run_tjr_explore.py`,
+result in `reports/tjr_explore_exits.md`. All four failed.
