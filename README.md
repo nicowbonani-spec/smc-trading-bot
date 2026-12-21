@@ -79,6 +79,14 @@ executor only has to offer the same `place`, `cancel_pending` and `update`.
 The dashboard only binds to 127.0.0.1 or a Tailscale address (100.64.0.0/10)
 and needs the password on every page.
 
+## Curve-fitted experiment (21 Dec 2026)
+
+`smcbot/research/nasdaq_fit.py`, `scripts/run_nasdaq_fit.py`: a Nasdaq rule set
+picked from about 12,000 variants because it was profitable and FTMO-safe on
+2019-2023. It is an experiment Nico asked for, not a tested edge: with the rules
+frozen it lost money on 2011-2018. 2024-2026 stays untouched. It is not connected
+to the paper bot.
+
 ## How spec v1 is read in code
 
 Spec v1.1 (19 Dec 2026): Nico chose two target changes because v1 gave only 78 filled trades in 2019-2023 (needs 150). Decided on trade counts only, before any profit figure was seen (`scripts/count_variants.py`). v1.1 gives 181.
