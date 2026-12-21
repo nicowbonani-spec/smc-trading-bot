@@ -87,6 +87,13 @@ picked from about 12,000 variants because it was profitable and FTMO-safe on
 frozen it lost money on 2011-2018. 2024-2026 stays untouched. It is not connected
 to the paper bot.
 
+`smcbot/research/nasdaq_ride.py` (`--strategy ride`): the follow-up. Buy unusually
+strong Nasdaq up days and hold to the close. Positive on 2011-2018 and 2019-2023,
+but both periods were used to pick it. Next step is one test on 2024 to 2026 with
+these rules unchanged. Fixed beforehand (21 Dec 2026), it passes only with a
+profit factor of at least 1.15 after costs and no FTMO 1-Step limit hit at 0.75%
+risk. The script refuses those years until Nico approves the test.
+
 ## How spec v1 is read in code
 
 Spec v1.1 (19 Dec 2026): Nico chose two target changes because v1 gave only 78 filled trades in 2019-2023 (needs 150). Decided on trade counts only, before any profit figure was seen (`scripts/count_variants.py`). v1.1 gives 181.

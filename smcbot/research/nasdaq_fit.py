@@ -152,12 +152,12 @@ def buy_the_dip(mk: Market, cost_mult: float = 1.0) -> list[Trade]:
     return trades
 
 
-def ftmo_days(mk: Market, trades: list[Trade]) -> pd.DataFrame:
+def ftmo_days(mk: Market, trades: list[Trade], risk_pct: float | None = None) -> pd.DataFrame:
     """Per FTMO day (midnight Prague = 18:00 New York): closed result and lowest
     equity against the balance at the start of the day, in % of the start balance."""
     floating, closed = np.zeros(len(mk.c)), np.zeros(len(mk.c))
     for t in trades:
-        risk = RISK_A if t.part == "A" else RISK_B
+        risk = risk_pct or (RISK_A if t.part == "A" else RISK_B)
         w = slice(t.entry_i, t.exit_i)
         worst = mk.l[w] - t.entry if t.side > 0 else t.entry - mk.h[w] - SPREAD
         floating[w] += worst / t.stop_dist * risk
