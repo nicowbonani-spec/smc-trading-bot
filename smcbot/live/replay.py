@@ -19,10 +19,11 @@ import numpy as np
 import pandas as pd
 
 from ..backtest.costs import COSTS
-from ..backtest.engine import RiskConfig
+from ..backtest.engine import RiskConfig, _overlaps
 from ..backtest.fills import Bars, simulate
 from ..data import instruments
 from ..data.candles import resample
+from ..data.quality import gap_periods
 from ..sessions import trading_day
 from ..strategy.config import BASELINE, StrategyConfig
 from ..strategy.detector import Setup, detect
@@ -63,6 +64,7 @@ def run_replay(db: DB, m1: dict[str, pd.DataFrame], start: str, end: str, config
     scanner, rm, state = Scanner(config, news), RiskManager(risk), RiskState()
     m15 = {s: resample(df, config.structure_tf) for s, df in m1.items()}
     bars = {s: Bars(df) for s, df in m1.items()}
+    gaps = {s: gap_periods(df, s) for s, df in m1.items()}
     w = pd.Timedelta(minutes=config.news_window_minutes)
     news_w = [(e - w, e + w) for e in (news or [])]
 
@@ -83,7 +85,8 @@ def run_replay(db: DB, m1: dict[str, pd.DataFrame], start: str, end: str, config
             day = trading_day(p.pos.until.to_pydatetime())
             state.close(p.pos, p.r, day)
             db.save_trade(p.trade, commit=False)
-            msg = (f"{p.trade['symbol']} {p.trade['status']}" if p.r is None else
+            msg = (f"{p.trade['symbol']} {p.trade['status']}" + (" (Datenlücke, zählt nicht)"
+                   if p.trade["status"] == "excluded" else "") if p.r is None else
                    f"{p.trade['symbol']} geschlossen: {p.r:+.2f}R ({p.trade['exit_reason']})")
             db.event(p.until, mode, "executor", "trade_closed", msg, {"setup_id": p.trade["setup_id"]}, commit=False)
 
@@ -130,8 +133,13 @@ def run_replay(db: DB, m1: dict[str, pd.DataFrame], start: str, end: str, config
             filled = res.status == "filled"
             until = res.exit_time if filled and res.exit_time is not None else s.expiry
             r = float(res.r) if filled else None
+            status = "closed" if filled else res.status
+            if _overlaps(s.breach_time, until, gaps[sym]):
+                # same rule as the backtest: a data hole during the setup's life voids the result,
+                # but a filled trade still holds its place until its exit
+                status, r = "excluded", None
             trade = dict(setup_id=sid, mode=mode, strategy=config.name, symbol=sym, side=s.side,
-                         status="closed" if filled else res.status, fill_time=res.fill_time,
+                         status=status, fill_time=res.fill_time,
                          exit_time=res.exit_time, exit_reason=res.exit_reason,
                          r=r, risk_pct=risk.risk_pct, pnl_pct=None if r is None else r * risk.risk_pct)
             pos = Position(sid, sym, instruments.get(sym).risk_group, risk.risk_pct, pd.Timestamp(until))
