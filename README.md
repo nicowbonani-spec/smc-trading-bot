@@ -35,6 +35,34 @@ Phase 2 (strategy core and Setup Review): in progress.
 | Fills on M1, costs, risk manager, stats | `smcbot/backtest/` |
 | Setup Review page | `smcbot/review/`, `scripts/find_setups.py`, `scripts/build_review_page.py` |
 
+## Demo learning project (from 21 Dec 2026)
+
+Spec v1.1 failed the profit tests, but Nico decided to run it on a demo account
+anyway, as a learning project: build the live bots and the dashboard, collect
+real spreads, then look for better strategies. Plan:
+https://claude.ai/artifact/K5gr9i4Bh6DaEBxSP3kFdh
+
+Step 1 (no broker needed):
+
+| Part | File |
+| --- | --- |
+| SQLite journal (events, setups, trades, heartbeats, kill switch) | `smcbot/live/db.py` |
+| Scanner: the backtest Detector after every closed M15 candle | `smcbot/live/scanner.py` |
+| Rater: grade A/B/C, record only | `smcbot/live/rater.py` |
+| Risk manager: spec v1 rules, pending orders count as open risk, kill switch | `smcbot/live/risk.py` |
+| Replay: old data through the live pipeline, paper fills, gate check | `smcbot/live/replay.py`, `scripts/run_replay.py` |
+| Dashboard (German, login, demo banner) | `smcbot/dashboard/`, `scripts/run_dashboard.py` |
+
+```
+pip install -r requirements.txt
+python scripts/run_replay.py               # gate: replay setups 2023 = backtest setups 2023
+python scripts/make_password_hash.py       # once: dashboard password into .env
+python scripts/run_dashboard.py            # http://127.0.0.1:8050
+```
+
+The dashboard only binds to 127.0.0.1 or a Tailscale address (100.64.0.0/10)
+and needs the password on every page.
+
 ## How spec v1 is read in code
 
 Spec v1.1 (19 Dec 2026): Nico chose two target changes because v1 gave only 78 filled trades in 2019-2023 (needs 150). Decided on trade counts only, before any profit figure was seen (`scripts/count_variants.py`). v1.1 gives 181.
