@@ -9,7 +9,10 @@ spread would be unfairly expensive there; --cost-mult 0.4 keeps it equal in perc
 --strategy ride already charges costs as a share of the price:
 
     python scripts/run_nasdaq_fit.py --strategy ride --start 2011 --end 2023
-2024 and later stay locked: they are the final, untouched test.
+2024 and later are the final test, approved by Nico on 21 Dec 2026 for "ride" only,
+once and with unchanged rules (2023 is loaded only to warm up the averages):
+
+    python scripts/run_nasdaq_fit.py --strategy ride --final-test
 """
 from __future__ import annotations
 
@@ -39,23 +42,32 @@ def main() -> None:
     ap.add_argument("--end", type=int, default=2023)
     ap.add_argument("--cost-mult", type=float, default=1.0)
     ap.add_argument("--data-dir", type=Path, default=Path("data"))
+    ap.add_argument("--final-test", action="store_true")
     args = ap.parse_args()
+    if args.final_test and args.strategy != "ride":
+        ap.error("the final test was approved for --strategy ride only")
     if args.end > 2023:
-        ap.error("2024 and later are reserved for the final test")
+        ap.error("2024 and later are reserved for --final-test")
+    if args.final_test:
+        args.start, args.end = 2023, 2026
 
     histdata.TYPICAL_SPREAD.setdefault("NSXUSD", nf.SPREAD)
     folder = args.data_dir / "histdata" / "NSXUSD"
-    m1 = pd.concat(histdata.read_zip(folder / f"HISTDATA_ASCII_NSXUSD_M1_{y}.zip", "NSXUSD")
-                   for y in range(args.start, args.end + 1)).sort_index()
+    files = [f for y in range(args.start, args.end + 1) for f in sorted(folder.glob(f"HISTDATA_ASCII_NSXUSD_M1_{y}*.zip"))]
+    m1 = pd.concat(histdata.read_zip(f, "NSXUSD") for f in files).sort_index()
     mk = nf.Market(m1[~m1.index.duplicated()])
     if args.strategy == "fit":
         print("CURVE-FITTED ON 2019-2023, not evidence of an edge")
         parts = {"A breakout day": nf.breakout_days(mk, args.cost_mult), "B buy the dip": nf.buy_the_dip(mk, args.cost_mult)}
         days = nf.ftmo_days(mk, sum(parts.values(), []))
     else:
-        print("PICKED ON 2011-2023, still needs the final test on 2024 and later")
-        parts = {"Ride to the close": nasdaq_ride.ride_to_close(mk, args.cost_mult)}
-        days = nf.ftmo_days(mk, parts["Ride to the close"], nasdaq_ride.RISK)
+        print("FINAL TEST 2024-2026" if args.final_test else "PICKED ON 2011-2023, not a test")
+        trades = nasdaq_ride.ride_to_close(mk, args.cost_mult)
+        days = nf.ftmo_days(mk, trades, nasdaq_ride.RISK)
+        if args.final_test:
+            trades = [t for t in trades if mk.times[t.entry_i].year >= 2024]
+            days = nf.ftmo_days(mk, trades, nasdaq_ride.RISK).loc["2024":]
+        parts = {"Ride to the close": trades}
     for name, ts in parts.items():
         print(line(name, np.array([t.r for t in ts])))
 
