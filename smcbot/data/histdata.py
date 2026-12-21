@@ -31,7 +31,7 @@ import pandas as pd
 TYPICAL_SPREAD = {"EURUSD": 0.00010, "GBPUSD": 0.00015, "XAUUSD": 0.25,
                   "USDJPY": 0.012, "AUDUSD": 0.00012, "USDCAD": 0.00018, "USDCHF": 0.00016,
                   # trend-system markets (index / commodity CFDs, conservative)
-                  "XAGUSD": 0.03, "WTIUSD": 0.04, "SPXUSD": 0.5, "GRXEUR": 1.5,
+                  "XAGUSD": 0.03, "WTIUSD": 0.04, "SPXUSD": 0.5, "NSXUSD": 2.0, "GRXEUR": 1.5,
                   "UKXGBP": 1.5, "JPXJPY": 10.0, "AUXAUD": 1.5}
 EST_FIXED_OFFSET = pd.Timedelta(hours=5)  # UTC = EST + 5h
 TIMESTAMPS_EU_DST = True

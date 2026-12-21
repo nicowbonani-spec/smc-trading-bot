@@ -170,3 +170,16 @@ def test_outage_delays_the_scan_and_a_late_setup_is_not_traded():
     (s,) = db.rows("SELECT * FROM setups")
     assert s["decision"] == "vetoed" and s["veto"] == "data_late"
     assert db.rows("SELECT * FROM trades") == []
+
+
+def test_replay_voids_a_trade_with_a_data_gap_like_the_backtest():
+    from smcbot.backtest.engine import run_instrument
+    m1 = _filled_scenario()
+    hole = (m1.index >= pd.Timestamp("2024-03-05 09:00", tz="UTC")) & (m1.index < pd.Timestamp("2024-03-05 09:20", tz="UTC"))
+    m1 = m1[~hole]
+    bt = run_instrument("EURUSD", m1)
+    assert list(bt["status"]) == ["excluded"]
+    db = DB(":memory:")
+    run_replay(db, {"EURUSD": m1}, "2024-03-04", "2024-03-06")
+    (t,) = db.rows("SELECT * FROM trades")
+    assert t["status"] == "excluded" and t["r"] is None and t["pnl_pct"] is None
