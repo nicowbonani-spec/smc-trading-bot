@@ -125,3 +125,16 @@ def test_repair_small_fixes_only_tiny_misses():
                        "close": [101.05, 103.0]}, index=pd.bdate_range("2020-01-01", periods=2))
     out, n = T.repair_small(df)
     assert n == 1 and out["high"].iloc[0] == 101.05 and out["high"].iloc[1] == 101.0
+
+
+def test_costs_from_published_converts_and_drops_credits(tmp_path):
+    p = tmp_path / "c.csv"
+    p.write_text("symbol,spread_price,commission_usd_per_lot_side,commission_pct_side,lot_units,swap_type,swap_long,swap_short,sources,note\n"
+                 "eurusd,0.0001,5,0,100000,price,-0.0001,0.00005,x,\n"
+                 "zn.f,0.03,0,0,1,annual_pct,-6.5,0,x,\n", encoding="utf-8")
+    tables = {"eurusd": pd.DataFrame({"close": [1.0]}), "zn.f": pd.DataFrame({"close": [100.0]})}
+    c = T.costs_from_published(p, tables)
+    assert c["eurusd"].spread_frac == pytest.approx(1e-4)
+    assert c["eurusd"].commission_frac == pytest.approx(5e-5)
+    assert c["eurusd"].swap_long_frac == pytest.approx(-1e-4) and c["eurusd"].swap_short_frac == 0.0
+    assert c["zn.f"].swap_long_frac == pytest.approx(-0.065 / 360)

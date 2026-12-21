@@ -1,0 +1,17 @@
+symbol,spread_price,commission_usd_per_lot_side,commission_pct_side,lot_units,swap_type,swap_long,swap_short,sources,note
+es.f,0.492,0,0,1,price,-1.691,-0.081,FTMO swap; IC spread,
+nq.c,1.807,0,0,1,price,-6.4678,-0.2586,FTMO swap; IC spread,
+^dax,1.338,0,0,1,price,-4.9586,-0.5004,FTMO swap; IC spread (Pepperstone 1.2),
+x.f,2.133,0,0,1,price,-2.6832,0.0885,FTMO swap; IC spread,short credit set to 0
+zn.f,0.031,0,0,1,annual_pct,-6.5,0,IC spread; Pepperstone rule benchmark+2.5% (benchmark assumed 4%),not offered by FTMO; short credit set to 0
+cl.f,0.034,0,0,100,price,0.0027,-0.02324,FTMO swap; IC spread (XTIUSD),long credit set to 0
+ng.f,0.004,0,0.0014,1000,price,-0.01704,0.00381,FTMO swap and commission; IC spread,short credit set to 0
+zc.f,0.68,0,0,1,price,-0.2304,0.039,FTMO swap; IC spread,short credit set to 0
+eurusd,0.00003,5,0,100000,price,-0.0000887,0.0000027,FTMO live spread/swap/commission,credit set to 0
+gbpusd,0.00008,5,0,100000,price,-0.0000543,-0.0000466,FTMO live spread/swap/commission,
+usdjpy,0.010,5,0,100000,price,0.00177,-0.01938,FTMO live spread/swap/commission,credit set to 0
+audusd,0.00005,5,0,100000,price,-0.0000289,-0.0000679,FTMO live spread/swap/commission,
+usdcad,0.00005,5,0,100000,price,0.0000065,-0.0001179,FTMO live spread/swap/commission,credit set to 0
+usdchf,0.00006,5,0,100000,price,0.0000152,-0.0001467,FTMO live spread/swap/commission,credit set to 0
+eurjpy,0.020,5,0,100000,price,0.00168,-0.01096,FTMO swap/commission; spread estimated from FTMO AUDJPY/GBPJPY (IC 0.003),credit set to 0
+nzdusd,0.00006,5,0,100000,price,-0.0000449,0.0000002,FTMO live spread/swap/commission,credit set to 0

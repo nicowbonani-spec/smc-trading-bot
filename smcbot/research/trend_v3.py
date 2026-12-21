@@ -270,6 +270,41 @@ def costs_from_csv(path: Path) -> dict[str, Cost]:
                                    float(r.swap_long_frac), float(r.swap_short_frac)) for r in df.itertuples()}
 
 
+def costs_from_published(path: Path, tables: dict[str, pd.DataFrame]) -> dict[str, Cost]:
+    """Published broker costs (Nico, 21 Dec 2026: no broker account; take the worse
+    of FTMO / IC Markets / Pepperstone per market) -> Cost fractions.
+
+    Columns: symbol, spread_price (price units), commission_usd_per_lot_side,
+    commission_pct_side, lot_units, swap_type ('price' = price units per unit per
+    night, 'annual_pct' = % a year on notional / 360), swap_long, swap_short.
+    Prices for the conversion: the last close of each market's data. Swap credits
+    are set to 0 (conservative: today's credits did not exist in every year).
+    """
+    df = pd.read_csv(path)
+    eurusd = float(tables["eurusd"]["close"].iloc[-1]) if "eurusd" in tables else 1.07
+    out = {}
+    for r in df.itertuples():
+        sym = r.symbol.lower()
+        if sym not in tables:
+            continue
+        px = float(tables[sym]["close"].iloc[-1])
+        if r.swap_type == "price":
+            sl, ss = r.swap_long / px, r.swap_short / px
+        else:
+            sl, ss = r.swap_long / 100 / 360, r.swap_short / 100 / 360
+        if sym.endswith("usd"):
+            lot_usd = r.lot_units * px
+        elif sym.startswith("usd"):
+            lot_usd = r.lot_units
+        elif sym == "eurjpy":
+            lot_usd = r.lot_units * eurusd
+        else:
+            lot_usd = r.lot_units * px
+        comm = (r.commission_usd_per_lot_side / lot_usd if lot_usd else 0.0) + r.commission_pct_side / 100
+        out[sym] = Cost(float(r.spread_price) / px, float(comm), min(float(sl), 0.0), min(float(ss), 0.0))
+    return out
+
+
 # ---------------------------------------------------------------- engine
 
 @dataclass

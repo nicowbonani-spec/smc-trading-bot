@@ -1,6 +1,7 @@
 """Spec v3 (diversified daily trend following): data check and the two one-time tests.
 
     python scripts/run_v3.py check-data                         # 1. data only, no results
+    python scripts/run_v3.py costs                              #    cost table per market, no results
     python scripts/run_v3.py step1 --confirm-once               # 2. 2008-2023, once
     python scripts/run_v3.py step2 --confirm-once               # 3. 2024-2026, once, only if step 1 passed
 
@@ -64,11 +65,13 @@ def check_data(args) -> None:
         print(f"\nFehlende Dateien in {args.stooq_dir}: {', '.join(missing)}")
 
 
-def _costs(args) -> dict[str, T.Cost]:
+def _costs(args, tables) -> dict[str, T.Cost]:
+    """Published costs (default, Nico's choice 21 Dec 2026) or an MT5-measured file."""
     if not args.costs.exists():
-        sys.exit(f"{args.costs} fehlt. Zuerst scripts/measure_costs_mt5.py im MT5-Konto laufen lassen.")
-    c = T.costs_from_csv(args.costs)
-    return c
+        sys.exit(f"{args.costs} fehlt.")
+    if "spread_price" in pd.read_csv(args.costs, nrows=1).columns:
+        return T.costs_from_published(args.costs, tables)
+    return T.costs_from_csv(args.costs)
 
 
 def _keep() -> list[str]:
@@ -83,6 +86,26 @@ def _fmt(x, pct=False):
     return f"{x:.1%}" if pct else f"{x:.2f}"
 
 
+def show_costs(args) -> None:
+    keep = _keep()
+    tables, _ = _load(args, None)
+    costs = _costs(args, tables)
+    out = ["# Spec v3: Kosten pro Markt", "",
+           f"Quelle: {args.costs}. Umgerechnet mit dem letzten Schlusskurs. Swap-Gutschriften = 0.", "",
+           "| Markt | Spread (bp) | Kommission je Seite (bp) | Swap long (% pro Jahr) | Swap short (% pro Jahr) |",
+           "| --- | --- | --- | --- | --- |"]
+    for s in keep:
+        c = costs.get(s)
+        if c is None:
+            out.append(f"| {T.BY_SYMBOL[s].name} | FEHLT | | | |")
+            continue
+        out.append(f"| {T.BY_SYMBOL[s].name} | {c.spread_frac * 1e4:.2f} | {c.commission_frac * 1e4:.2f} | "
+                   f"{c.swap_long_frac * 365 * 100:.1f} | {c.swap_short_frac * 365 * 100:.1f} |")
+    REPORTS.mkdir(exist_ok=True)
+    (REPORTS / "v3_kosten.md").write_text("\n".join(out), encoding="utf-8")
+    print("\n".join(out))
+
+
 def step1(args) -> None:
     out_path = REPORTS / "v3_schritt1.md"
     if not args.confirm_once:
@@ -90,7 +113,8 @@ def step1(args) -> None:
     if out_path.exists():
         sys.exit(f"{out_path} existiert: Schritt 1 lief schon. Kein zweiter Lauf.")
     keep = _keep()
-    costs = _costs(args)
+    tables, _ = _load(args, None)
+    costs = _costs(args, tables)      # converted at today's prices, as published today
     no_cost = [s for s in keep if s not in costs]
     if no_cost:
         sys.exit(f"Keine Brokerkosten für: {', '.join(no_cost)}. Erst nachtragen (oder Markt fehlt beim Broker -> "
@@ -174,8 +198,8 @@ def step2(args) -> None:
     if out_path.exists():
         sys.exit(f"{out_path} existiert: Schritt 2 lief schon. Kein zweiter Lauf.")
     keep = _keep()
-    costs = _costs(args)
     tables, _ = _load(args, None)
+    costs = _costs(args, tables)
     data = T.prepare(tables, keep)
     end = str(max(df.index.max() for df in data.values()).date())
     st = T.stats(T.run(data, costs, STEP2_START, end, 1.5))
@@ -196,13 +220,13 @@ def step2(args) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("step", choices=["check-data", "step1", "step2"])
+    ap.add_argument("step", choices=["check-data", "costs", "step1", "step2"])
     ap.add_argument("--stooq-dir", type=Path, default=Path("data/daily"), help="daily CSVs (Yahoo since 21 Dec 2026)")
-    ap.add_argument("--costs", type=Path, default=Path("data/costs_v3.csv"))
+    ap.add_argument("--costs", type=Path, default=Path("config/costs_published_2026-12-21.csv"))
     ap.add_argument("--confirm-once", action="store_true")
     ap.add_argument("--random-repeats", type=int, default=100)
     args = ap.parse_args()
-    {"check-data": check_data, "step1": step1, "step2": step2}[args.step](args)
+    {"check-data": check_data, "costs": show_costs, "step1": step1, "step2": step2}[args.step](args)
 
 
 if __name__ == "__main__":
