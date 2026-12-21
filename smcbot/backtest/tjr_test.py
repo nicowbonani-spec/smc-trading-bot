@@ -1,6 +1,7 @@
 """Backtest of spec v4.1 (smcbot.strategy.tjr): costs, fills, random benchmark."""
 from __future__ import annotations
 
+import multiprocessing as mp
 import random
 from datetime import date, timedelta
 from pathlib import Path
@@ -94,10 +95,24 @@ def backtest(signals: list[list[Signal]], markets: dict[str, Market], cfg: TjrCo
     return pd.DataFrame(rows)
 
 
+_DATA: dict[str, IndexData] = {}
+
+
+def _one_day(day: date):
+    return day_signals(_DATA, day)
+
+
 def all_signals(data: dict[str, IndexData], days: list[date]) -> tuple[list[list[Signal]], int]:
+    """Signals per day in day order. Days are independent, so they run in parallel where fork exists."""
     out, skipped = [], 0
-    for d in days:
-        s = day_signals(data, d)
+    _DATA.clear()
+    _DATA.update(data)
+    if len(days) > 50 and "fork" in mp.get_all_start_methods():
+        with mp.get_context("fork").Pool() as pool:
+            found = pool.map(_one_day, days, chunksize=10)
+    else:
+        found = [_one_day(d) for d in days]
+    for s in found:
         if s is None:
             skipped += 1
         else:

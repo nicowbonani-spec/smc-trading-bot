@@ -28,6 +28,7 @@ from smcbot.strategy.tjr import SYMBOLS, WATCH, IndexData, TjrConfig  # noqa: E4
 
 STEPS = {"step1": (date(2019, 1, 1), date(2023, 12, 31), 150), "step2": (date(2024, 1, 1), date(2026, 11, 30), 80)}
 RUNS = 100
+VIDEO_DAYS = {date(2026, 5, 26), date(2026, 5, 27), date(2026, 5, 28), date(2026, 5, 29), date(2026, 6, 1)}  # used to fix the rules
 
 
 def load(start: date, end: date) -> dict[str, pd.DataFrame]:
@@ -82,7 +83,7 @@ def step(name: str) -> None:
     data = {s: IndexData(s, m1[s], cfg) for s in SYMBOLS}
     markets = {s: Market(s, m1[s]) for s in SYMBOLS}
     markets15 = {s: Market(s, m1[s], 1.5) for s in SYMBOLS}
-    days = trading_days(start, end)
+    days = [d for d in trading_days(start, end) if d not in VIDEO_DAYS]
     signals, skipped = all_signals(data, days)
     tr, tr15 = backtest(signals, markets, cfg), backtest(signals, markets15, cfg)
     s, s15 = stats(tr["r"]), stats(tr15["r"])
