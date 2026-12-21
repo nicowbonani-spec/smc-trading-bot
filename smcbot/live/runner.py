@@ -36,10 +36,13 @@ BOTS = ("feed", "scanner", "rater", "risk", "executor", "tracker")
 
 
 def market_open(now: pd.Timestamp) -> bool:
-    """FX and gold trade from Sunday 17:00 to Friday 17:00 New York time (daily pause ignored)."""
+    """FX and gold trade from Sunday 17:00 to Friday 17:00 New York time, with a
+    daily pause around 17:00-18:00 New York (gold stops for about an hour)."""
     ny = now.tz_convert(NEW_YORK)
     wd, h = ny.weekday(), ny.hour
-    return not (wd == 5 or (wd == 4 and h >= 17) or (wd == 6 and h < 17))
+    if h == 17:
+        return False
+    return not (wd == 5 or (wd == 4 and h >= 17) or (wd == 6 and h < 18))
 
 
 def setup_from_dict(d: dict) -> Setup:

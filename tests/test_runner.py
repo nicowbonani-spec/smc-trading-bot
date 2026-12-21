@@ -141,3 +141,12 @@ def test_stale_feed_is_flagged():
     r.step()
     assert db.rows("SELECT status FROM heartbeats WHERE bot='feed'")[0]["status"] == "stale"
     assert any(e["kind"] == "stale_feed" for e in db.rows("SELECT kind FROM events"))
+
+
+def test_market_hours_skip_weekend_and_daily_pause():
+    from smcbot.live.runner import market_open
+    ny = lambda s: pd.Timestamp(s, tz="America/New_York").tz_convert("UTC")
+    assert market_open(ny("2026-12-21 10:00"))          # Monday
+    assert not market_open(ny("2026-12-21 17:30"))      # daily pause
+    assert not market_open(ny("2026-12-26 12:00"))      # Saturday
+    assert market_open(ny("2026-12-27 18:30"))          # Sunday evening open
