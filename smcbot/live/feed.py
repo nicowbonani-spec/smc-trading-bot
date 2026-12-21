@@ -63,7 +63,7 @@ class MT5Feed(Feed):
         self.server = acc.server if acc else "?"
         if check_clock:
             try:
-                _check(mt5, self.names[symbols[0]], self.clock)
+                _check(mt5, [self.names[s] for s in symbols], self.clock)
                 self.clock_note = "Broker-Uhr geprüft"
             except RuntimeError as e:
                 if "no fresh tick" not in str(e):

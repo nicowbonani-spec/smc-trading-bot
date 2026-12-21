@@ -38,16 +38,34 @@ def resolve_symbol(mt5, name: str) -> str:
     return best
 
 
-def check_clock(mt5, symbol: str, clock: BrokerClock) -> float:
+FRESH_SECONDS = 60       # a tick further than this from a whole half hour is stale
+CLOCK_HELPERS = ("EURUSD", "GBPUSD", "USDJPY")   # FX trades almost 24h: freshest ticks
+
+
+def check_clock(mt5, symbol, clock: BrokerClock) -> float:
     """Compare the configured broker clock with the broker's live offset.
 
-    Only meaningful while the market is open (a fresh tick).
+    The broker clock is the same for every symbol, so the freshest tick of the
+    given symbol(s) and a few FX pairs is used. A tick counts only if it is at
+    most FRESH_SECONDS away from a whole half hour of offset; an old tick (for
+    example from an index in its nightly pause) would measure a wrong offset.
     """
-    tick = mt5.symbol_info_tick(symbol)
+    names = [symbol] if isinstance(symbol, str) else list(symbol)
+    ticks = []
+    for name in names + [h for h in CLOCK_HELPERS if h not in names]:
+        if name not in names and mt5.symbol_info(name) is None:
+            continue
+        t = mt5.symbol_info_tick(name)
+        if t is not None and t.time:
+            ticks.append(t.time)
     now = datetime.now(UTC)
-    if tick is None or now.timestamp() - (tick.time - 4 * 3600) > 3 * 3600:
+    if not ticks:
         raise RuntimeError("no fresh tick: run the clock check while the market is open")
-    measured = detect_offset_hours(tick.time, now)
+    tick_time = max(ticks)
+    measured = detect_offset_hours(tick_time, now)
+    lag = abs((tick_time - now.timestamp()) - measured * 3600)
+    if lag > FRESH_SECONDS or abs(measured) > 14:
+        raise RuntimeError("no fresh tick: run the clock check while the market is open")
     expected = clock.offset_hours_at(now)
     if measured != expected:
         raise RuntimeError(f"broker offset is UTC{measured:+g} but the clock config says UTC{expected:+g}")
