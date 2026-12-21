@@ -50,6 +50,34 @@ Where the spec left room, the code makes one choice (also in the docstring of `d
 - News: only the US jobs report until a calendar file `data/news/events.csv` exists.
 - Spread filter: not testable on HistData (fixed spread); it lives in the live risk manager.
 
+## Spec v3: diversified daily trend following (21 Dec 2026)
+
+Spec (approved by Nico 21 Dec 2026): https://claude.ai/artifact/UmZ4vbVp1kanThoAQgFmNW
+Rules: `smcbot/research/trend_v3.py` (docstring). Tests: `tests/test_trend_v3.py`.
+
+Steps on the laptop:
+
+```
+# 1. Download the 25 Stooq daily CSVs by hand (links in the spec) into data/stooq/
+# 2. Measure broker costs in MT5 (FTMO Free Trial), writes data/costs_v3.csv
+python scripts/measure_costs_mt5.py --commission-fx <USD/lot/side> --commission-metals <USD/lot/side>
+# 3. Data check only (no profits): reports/v3_datenpruefung.md
+python scripts/run_v3.py check-data
+# 4. One-time test 2008-2023: reports/v3_schritt1.md
+python scripts/run_v3.py step1 --confirm-once
+# 5. Only if step 1 passed, one-time test 2024-2026
+python scripts/run_v3.py step2 --confirm-once
+```
+
+How the spec is read in code where it left room:
+
+- Daily bars only, so the -2% daily stop assumes the worst case: every market at its worst extreme at the same moment.
+- "-8%: stop, Nico decides" is simulated as 21 trading days flat, then a restart with the peak reset. Every stop is listed in the report.
+- Re-entry after an emergency stop: when the signal flips sign, or returns to full strength after being weaker.
+- Futures roll gaps: an open more than 5 ATR from the previous close is a roll; earlier prices are shifted by the gap.
+- P&L stays in each market's own currency (sizes are fractions of equity).
+- Random benchmark: each market's own signal shifted by a random number of days (same turnover, unrelated timing).
+
 ## Run
 
 ```
