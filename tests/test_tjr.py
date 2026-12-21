@@ -137,3 +137,23 @@ def test_opposite_sweep_keeps_the_running_setup():
     q.step(int(q.t[250]))
     q.step(int(q.t[251]))
     assert set(q.setups) == {-1, 1}
+
+
+@pytest.mark.parametrize("side", [1, -1])
+@pytest.mark.parametrize("exits, rr, expected", [
+    ("levels", [0.3, 0.7, 1.2, 1.8], (1.2, 1.8)),
+    ("levels", [0.3, 0.7], None),
+    ("early_1r", [0.3, 0.7, 1.2, 1.8], (1.0, 1.8)),
+    ("early_1r", [0.7, 1.2], (1.0, None)),
+    ("early_1r", [0.7], None),
+    ("near_level", [0.3, 0.7, 0.9, 1.2, 1.8], (0.7, 1.2)),
+    ("near_level", [1.2, 1.8], (1.2, 1.8)),
+    ("near_level", [0.7], (0.7, None)),
+    ("near_level", [0.3], None),
+])
+def test_exit_variants_pick_the_written_targets(side, exits, rr, expected):
+    got = bt.pick_targets([100 + side * 10 * x for x in rr], 100.0, side, 10.0, TjrConfig(exits=exits))
+    if expected is None:
+        assert got is None
+    else:
+        assert got == tuple(None if x is None else pytest.approx(100 + side * 10 * x) for x in expected)

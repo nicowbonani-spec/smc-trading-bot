@@ -53,6 +53,7 @@ class TjrConfig:
     close_tolerance_atr: float = 0.1   # closing this close to the far edge of a gap counts (CFD against futures prices)
     m5_target_lookback: int = 288 # one day of M5 swings as targets
     min_rr: float = 1.0
+    exits: str = "levels"         # "levels" (v4.1), "early_1r" or "near_level", see backtest.tjr_test.pick_targets
 
 
 ASIA = Window("asia", LONDON, time(0, 0), time(8, 0))

@@ -60,8 +60,35 @@ class Market:
         return res
 
 
+def pick_targets(levels: list[float], entry: float, side: int, risk: float, cfg: TjrConfig):
+    """(first target, second target or None), or None for no trade. `levels` are in order of distance.
+
+    Half is closed at the first target, then the stop moves to the entry. Without
+    a second target the rest runs until the time exit.
+    levels      first level from min_rr, then the next level (v4.1)
+    early_1r    exactly 1R, then the first level from 1.5R; same trades as v4.1
+    near_level  first level from 0.5R, then the next level at least 1R away
+    """
+    def beyond(rr: float) -> list[float]:
+        return [p for p in levels if side * (p - entry) >= rr * risk]
+
+    if cfg.exits == "near_level":
+        near = beyond(0.5)
+        if not near:
+            return None
+        return near[0], next((p for p in beyond(1.0) if p != near[0]), None)
+    far = beyond(cfg.min_rr)
+    if not far:
+        return None
+    if cfg.exits == "early_1r":
+        return entry + side * risk, next(iter(beyond(1.5)), None)
+    if cfg.exits != "levels":
+        raise ValueError(cfg.exits)
+    return far[0], (far[1] if len(far) > 1 else None)
+
+
 def plan(sig: Signal, market: Market, cfg: TjrConfig):
-    """Entry, stop and targets, or None if no target is at least min_rr away."""
+    """Entry, stop and targets, or None if no target is far enough away."""
     ts = sig.entry_time.as_unit("ns")
     entry = market.entry_price(ts, sig.side)
     if entry is None:
@@ -70,10 +97,10 @@ def plan(sig: Signal, market: Market, cfg: TjrConfig):
     risk = sig.side * (entry - sl)
     if risk <= 2 * market.spread:
         return None
-    far = [p for p in sig.targets if sig.side * (p - entry) >= cfg.min_rr * risk]
-    if not far:
+    picked = pick_targets([p for p in sig.targets if sig.side * (p - entry) > 0], entry, sig.side, risk, cfg)
+    if picked is None:
         return None
-    return ts, entry, sl, far[0], (far[1] if len(far) > 1 else None), risk
+    return ts, entry, sl, *picked, risk
 
 
 def backtest(signals: list[list[Signal]], markets: dict[str, Market], cfg: TjrConfig = TjrConfig()) -> pd.DataFrame:
