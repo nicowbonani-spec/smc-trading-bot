@@ -10,8 +10,9 @@ import numpy as np
 import pandas as pd
 
 from ..data.calendar import is_us_holiday
-from ..strategy.tjr import ENTRY, SYMBOLS, IndexData, Signal, TjrConfig, day_signals
-from .costs import Costs
+from ..data.histdata import TYPICAL_SPREAD
+from ..strategy.tjr import SYMBOLS, TJR_SESSION, IndexData, Session, Signal, TjrConfig, day_signals
+from .costs import COSTS, Costs
 from .fills import Bars, simulate
 
 SPREAD = {"SPXUSD": 0.5, "NSXUSD": 2.0}      # index points
@@ -38,9 +39,13 @@ class Market:
     """Bars and costs of one index at one cost level."""
 
     def __init__(self, symbol: str, m1: pd.DataFrame, cost_mult: float = 1.0):
-        self.spread = SPREAD[symbol] * cost_mult
+        if symbol in SPREAD:
+            self.spread = SPREAD[symbol] * cost_mult
+            self.costs = Costs(TICK, 0.0, 0.5 * self.spread)
+        else:                                      # FX and gold: spread, commission and slippage of spec v1
+            self.spread = TYPICAL_SPREAD[symbol] * cost_mult
+            self.costs = COSTS[symbol].scaled(cost_mult)
         self.bars = Bars(with_spread(m1, self.spread))
-        self.costs = Costs(TICK, 0.0, 0.5 * self.spread)
 
     def entry_price(self, ts: pd.Timestamp, side: int) -> float | None:
         """Market order: next open, across the spread, plus slippage."""
@@ -48,7 +53,7 @@ class Market:
         if i >= len(self.bars.t) or self.bars.t[i] != ts.value:
             return None
         px = self.bars.oa[i] if side == 1 else self.bars.ob[i]
-        return float(px + side * max(self.costs.slippage, 2 * TICK))
+        return float(px + side * max(self.costs.slippage, 2 * self.costs.tick))
 
     def run(self, ts, side, entry, sl, tp1, tp2):
         res = simulate(self.bars, side, entry, sl, tp1, tp2, ts, ts + pd.Timedelta(minutes=1), sl, self.costs)
@@ -125,20 +130,23 @@ def backtest(signals: list[list[Signal]], markets: dict[str, Market], cfg: TjrCo
 _DATA: dict[str, IndexData] = {}
 
 
-def _one_day(day: date):
-    return day_signals(_DATA, day)
+def _one_day(job):
+    day, symbols, session = job
+    return day_signals(_DATA, day, symbols=symbols, session=session)
 
 
-def all_signals(data: dict[str, IndexData], days: list[date]) -> tuple[list[list[Signal]], int]:
+def all_signals(data: dict[str, IndexData], days: list[date], symbols: tuple[str, ...] = SYMBOLS,
+                session: Session = TJR_SESSION) -> tuple[list[list[Signal]], int]:
     """Signals per day in day order. Days are independent, so they run in parallel where fork exists."""
     out, skipped = [], 0
     _DATA.clear()
     _DATA.update(data)
+    jobs = [(d, symbols, session) for d in days]
     if len(days) > 50 and "fork" in mp.get_all_start_methods():
         with mp.get_context("fork").Pool() as pool:
-            found = pool.map(_one_day, days, chunksize=10)
+            found = pool.map(_one_day, jobs, chunksize=10)
     else:
-        found = [_one_day(d) for d in days]
+        found = [_one_day(j) for j in jobs]
     for s in found:
         if s is None:
             skipped += 1
@@ -148,7 +156,7 @@ def all_signals(data: dict[str, IndexData], days: list[date]) -> tuple[list[list
 
 
 def random_run(trades: pd.DataFrame, data: dict[str, IndexData], markets: dict[str, Market], days: list[date],
-               seed: int) -> pd.Series:
+               seed: int, session: Session = TJR_SESSION) -> pd.Series:
     """One random trade per real trade: same index and year, random day, minute and
     direction, same stop in M5 ATR and same targets in R."""
     from ..strategy.indicators import atr as atr_fn
@@ -156,7 +164,9 @@ def random_run(trades: pd.DataFrame, data: dict[str, IndexData], markets: dict[s
     by_year: dict[int, list[date]] = {}
     for d in days:
         by_year.setdefault(d.year, []).append(d)
-    for s in SYMBOLS:
+    e0, e1 = session.entry.bounds_utc(days[0])
+    minutes = int((e1 - e0).total_seconds() // 60)
+    for s in data:
         if not hasattr(data[s], "atr5_all"):
             data[s].atr5_all = atr_fn(data[s].m5.h, data[s].m5.l, data[s].m5.c)
     out = []
@@ -164,12 +174,12 @@ def random_run(trades: pd.DataFrame, data: dict[str, IndexData], markets: dict[s
         m, m5 = markets[t.symbol], data[t.symbol].m5
         for _ in range(50):
             day = rng.choice(by_year[t.year])
-            ts = pd.Timestamp(ENTRY.bounds_utc(day)[0]).as_unit("ns") + pd.Timedelta(minutes=rng.randrange(1, 91))
+            ts = pd.Timestamp(session.entry.bounds_utc(day)[0]).as_unit("ns") + pd.Timedelta(minutes=rng.randrange(1, minutes + 1))
             side = rng.choice((1, -1))
             entry = m.entry_price(ts, side)
             if entry is None:
                 continue
-            k = int(np.searchsorted(m5.t, ts.value - 5 * 60_000_000_000, side="right")) - 1
+            k = int(np.searchsorted(m5.t, ts.value - data[t.symbol].b, side="right")) - 1
             risk = t.risk / t.atr * data[t.symbol].atr5_all[k]
             tp2 = None if np.isnan(t.rr2) else entry + side * t.rr2 * risk
             res = m.run(ts, side, entry, entry - side * risk, entry + side * t.rr1 * risk, tp2)
