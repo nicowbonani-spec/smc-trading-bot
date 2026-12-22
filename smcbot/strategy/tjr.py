@@ -21,6 +21,11 @@ setups run side by side; a sweep on the other side does not cancel one.
 opposite swing (break of structure), or closes through every fair value gap
 of the current leg (inverse FVG). The leg starts at the last swing before its
 extreme.
+
+`TjrConfig.bias_min` / `entry_min` move the whole setup to larger candles (M15
+and M5 in the exploration of 22 Dec 2026). "M5" and "M1" in the names below
+then stand for the direction and the entry timeframe; all values counted in
+candles stay the same.
 """
 from __future__ import annotations
 
@@ -42,6 +47,8 @@ SYMBOLS = ("NSXUSD", "SPXUSD")   # on a tie the Nasdaq is traded
 
 @dataclass(frozen=True)
 class TjrConfig:
+    bias_min: int = 5             # minutes per candle for the direction
+    entry_min: int = 1            # minutes per candle for the entry
     swing_n: int = 2              # M1, M5 and H4 swings
     swing_n_h1: int = 3
     leg: int = 24                 # candles that make up the current leg
@@ -56,9 +63,17 @@ class TjrConfig:
     exits: str = "levels"         # "levels" (v4.1), "early_1r" or "near_level", see backtest.tjr_test.pick_targets
 
 
+@dataclass(frozen=True)
+class Session:
+    name: str
+    watch: Window                 # sweeps count from here
+    entry: Window
+
+
 ASIA = Window("asia", LONDON, time(0, 0), time(8, 0))
 WATCH = Window("watch", NEW_YORK, time(8, 0), time(11, 0))
 ENTRY = Window("entry", NEW_YORK, time(9, 30), time(11, 0))
+TJR_SESSION = Session("new_york", WATCH, ENTRY)
 
 
 def _ns(ts) -> int:
@@ -144,7 +159,9 @@ class IndexData:
     def __init__(self, symbol: str, m1: pd.DataFrame, cfg: TjrConfig):
         self.symbol, self.cfg = symbol, cfg
         self.m1 = _Frame(m1)
-        self.m5 = _Frame(resample(m1, "M5"))
+        self.entry = self.m1 if cfg.entry_min == 1 else _Frame(resample(m1, f"M{cfg.entry_min}"))
+        self.m5 = _Frame(resample(m1, f"M{cfg.bias_min}"))
+        self.e, self.b = cfg.entry_min * MIN, cfg.bias_min * MIN
         self.h1, self.h4 = resample(m1, "H1"), resample(m1, "H4")
 
     def _swing_levels(self, df: pd.DataFrame, tf: str, n: int, lookback: int, now: int) -> list[tuple[str, float, bool]]:
@@ -164,10 +181,10 @@ class IndexData:
                 out.append((f"{tf}_low", float(l[k]), False))
         return out
 
-    def levels(self, day: date) -> list[tuple[str, float, bool]]:
-        """Untouched levels at 08:00 New York."""
-        now = _ns(WATCH.bounds_utc(day)[0])
-        a0, a1 = (_ns(x) for x in ASIA.bounds_utc(day))
+    def levels(self, day: date, session: Session = TJR_SESSION) -> list[tuple[str, float, bool]]:
+        """Untouched levels at the start of the watch window (08:00 New York for TJR)."""
+        now = _ns(session.watch.bounds_utc(day)[0])
+        a0, a1 = (min(_ns(x), now) for x in ASIA.bounds_utc(day))
         out = []
         for name, s, e in (("asia", a0, a1), ("london", a1, now)):
             _, h, l, _ = self.m1.cut(s, e)
@@ -187,18 +204,18 @@ class IndexData:
                 + self._m5_levels(now))
 
     def _m5_levels(self, now: int) -> list[tuple[str, float, bool]]:
-        last = int(np.searchsorted(self.m5.t, now - 5 * MIN, side="right"))
+        last = int(np.searchsorted(self.m5.t, now - self.b, side="right"))
         lo = max(0, last - self.cfg.m5_level_lookback)
         h, l = self.m5.h[lo:last], self.m5.l[lo:last]
         sh, sl = swing_flags(h, l, self.cfg.swing_n)
         out = []
         for k in np.flatnonzero(sh | sl):
-            if now - self.m5.t[lo + k] < (self.cfg.m5_level_age + 1) * 5 * MIN:
+            if now - self.m5.t[lo + k] < (self.cfg.m5_level_age + 1) * self.b:
                 continue
             if sh[k] and h[k + 1:].max() <= h[k]:
-                out.append(("M5_high", float(h[k]), True))
+                out.append((f"M{self.cfg.bias_min}_high", float(h[k]), True))
             if sl[k] and l[k + 1:].min() >= l[k]:
-                out.append(("M5_low", float(l[k]), False))
+                out.append((f"M{self.cfg.bias_min}_low", float(l[k]), False))
         return out
 
 
@@ -217,14 +234,15 @@ class _Setup:
 class _Day:
     """Everything one index needs for one day."""
 
-    def __init__(self, data: IndexData, day: date):
+    def __init__(self, data: IndexData, day: date, session: Session = TJR_SESSION):
         cfg = data.cfg
-        w0, w1 = (_ns(x) for x in WATCH.bounds_utc(day))
+        self.e, self.b = data.e, data.b
+        w0, w1 = (_ns(x) for x in session.watch.bounds_utc(day))
         self.data, self.w0, self.w1 = data, w0, w1
-        self.t, self.h, self.l, self.c = data.m1.cut(w0 - 240 * MIN, w1)
-        self.t5, self.h5, self.l5, self.c5 = data.m5.cut(w0 - 1440 * MIN, w1)
-        self.levels = data.levels(day)
-        bell = _ns(ENTRY.bounds_utc(day)[0])
+        self.t, self.h, self.l, self.c = data.entry.cut(w0 - 240 * self.e, w1)
+        self.t5, self.h5, self.l5, self.c5 = data.m5.cut(w0 - 288 * self.b, w1)
+        self.levels = data.levels(day, session)
+        bell = _ns(session.entry.bounds_utc(day)[0])
         self.d1 = direction(self.h, self.l, self.c, atr_fn(self.h, self.l, self.c), cfg, self.t >= bell)
         self.sh1, self.sl1 = swing_flags(self.h, self.l, cfg.swing_n)
         self.atr5 = atr_fn(self.h5, self.l5, self.c5)
@@ -234,11 +252,11 @@ class _Day:
         self.at = {int(x): i for i, x in enumerate(self.t)}
 
     def coverage(self) -> float:
-        return float((self.t >= self.w0).sum() / ((self.w1 - self.w0) / MIN))
+        return float(len(self.data.m1.cut(self.w0, self.w1)[0]) / ((self.w1 - self.w0) / MIN))
 
     def m5_dir(self, closed_by: int) -> tuple[int, int]:
         """(direction, index) of the last M5 candle closed by this time."""
-        k = int(np.searchsorted(self.t5, closed_by - 5 * MIN, side="right")) - 1
+        k = int(np.searchsorted(self.t5, closed_by - self.b, side="right")) - 1
         return (int(self.d5[k]), k) if k >= 0 else (0, -1)
 
     def step(self, minute: int) -> list[_Setup]:
@@ -246,10 +264,10 @@ class _Day:
         i = self.at.get(minute)
         if i is None:
             return []
-        if minute > self.w0 and (minute - self.w0) % (5 * MIN) == 0:     # new swings, known at this minute's open
+        if minute > self.w0 and (minute - self.w0) % self.b == 0:     # new swings, known at this minute's open
             known = {(lv[1], lv[2]) for lv in self.live}
             self.live += [lv for lv in self.data.swings(minute) if (lv[1], lv[2]) not in known]
-        close_t = minute + MIN
+        close_t = minute + self.e
         hit = [lv for lv in self.live if (self.h[i] > lv[1] if lv[2] else self.l[i] < lv[1])]
         if hit:
             self.live = [lv for lv in self.live if lv not in hit]
@@ -263,7 +281,7 @@ class _Day:
             elif old and side * (old.extreme - edge) > 0:
                 old.extreme, old.stage = edge, 1
         d5, k = self.m5_dir(close_t)
-        new_m5 = k >= 1 and self.t5[k] + 5 * MIN == close_t
+        new_m5 = k >= 1 and self.t5[k] + self.b == close_t
         return [s for s in self.setups.values() if self._advance(s, i, k, d5, new_m5, close_t)]
 
     def _advance(self, s: _Setup, i: int, k: int, d5: int, new_m5: bool, close_t: int) -> bool:
@@ -287,12 +305,12 @@ class _Day:
 
     def _gap_filled(self, s: _Setup, i: int, k: int) -> bool:
         """This minute trades into an M5 gap of the reversal that was untouched until now."""
-        first = int(np.searchsorted(self.t5, s.sweep_t - 5 * MIN, side="right"))
+        first = int(np.searchsorted(self.t5, s.sweep_t - self.b, side="right"))
         for j in range(max(first + 2, 2), k + 1):
             top, bottom = (self.l5[j], self.h5[j - 2]) if s.side == 1 else (self.l5[j - 2], self.h5[j])
             if top - bottom < self.data.cfg.fvg_min_atr * self.atr5[j] or top <= bottom:
                 continue
-            a = int(np.searchsorted(self.t, self.t5[j] + 5 * MIN))
+            a = int(np.searchsorted(self.t, self.t5[j] + self.b))
             if s.side == 1 and self.l[i] <= top and self.l[a:i].min(initial=np.inf) > top:
                 return True
             if s.side == -1 and self.h[i] >= bottom and self.h[a:i].max(initial=-np.inf) < bottom:
@@ -315,14 +333,14 @@ class _Day:
             lo_i += int(np.argmin(self.l[seg]) if side == -1 else np.argmax(self.h[seg]))
         seg = slice(lo_i, i + 1)
         stop = float(self.h[seg].max() if side == -1 else self.l[seg].min())
-        _, k = self.m5_dir(minute + MIN)
+        _, k = self.m5_dir(minute + self.e)
         want_high = side == 1
         pool = {lv[1] for lv in self.live if lv[2] == want_high}
         lo = max(0, k + 1 - cfg.m5_target_lookback)
         h5, l5 = self.h5[lo:k + 1], self.l5[lo:k + 1]
         flags = swing_flags(h5, l5, cfg.swing_n)[0 if want_high else 1]
         for j in np.flatnonzero(flags):
-            a, _ = np.searchsorted(self.t, [self.t5[lo + j] + 5 * MIN, minute])
+            a, _ = np.searchsorted(self.t, [self.t5[lo + j] + self.b, minute])
             if want_high and max(h5[j + 1:].max(initial=-np.inf), self.h[a:i + 1].max(initial=-np.inf)) <= h5[j]:
                 pool.add(float(h5[j]))
             if not want_high and min(l5[j + 1:].min(initial=np.inf), self.l[a:i + 1].min(initial=np.inf)) >= l5[j]:
@@ -331,25 +349,27 @@ class _Day:
         if not targets or side * (price - stop) <= 0:
             return None
         ts = lambda x: pd.Timestamp(x, tz="UTC")  # noqa: E731
-        return Signal(self.data.symbol, day, side, ts(minute + MIN), s.level, ts(s.sweep_t), ts(s.flip_t),
+        return Signal(self.data.symbol, day, side, ts(minute + self.e), s.level, ts(s.sweep_t), ts(s.flip_t),
                       price, stop, targets, float(self.atr5[k]))
 
 
-def day_signals(data: dict[str, IndexData], day: date, min_coverage: float = 0.95) -> list[Signal] | None:
-    """All valid signals of a day in time order (the first tradable one is taken). None: not enough data."""
-    days = {s: _Day(data[s], day) for s in SYMBOLS}
+def day_signals(data: dict[str, IndexData], day: date, min_coverage: float = 0.95,
+                symbols: tuple[str, ...] = SYMBOLS, session: Session = TJR_SESSION) -> list[Signal] | None:
+    """All valid signals of a day in time order (the first tradable one is taken). None: not enough data.
+
+    All `symbols` must point the same way; on a tie the first one is traded."""
+    days = {s: _Day(data[s], day, session) for s in symbols}
     if any(d.coverage() < min_coverage for d in days.values()):
         return None
-    e0, e1 = (_ns(x) for x in ENTRY.bounds_utc(day))
-    first = days[SYMBOLS[0]]
+    e0, e1 = (_ns(x) for x in session.entry.bounds_utc(day))
+    first = days[symbols[0]]
     out = []
-    for minute in range(first.w0, first.w1, MIN):
-        fired = [(s, st) for s in SYMBOLS for st in days[s].step(minute)]
+    for minute in range(first.w0, first.w1, first.e):
+        fired = [(s, st) for s in symbols for st in days[s].step(minute)]
         if not (e0 <= minute < e1):
             continue
         for s, st in fired:
-            other = days[SYMBOLS[1] if s == SYMBOLS[0] else SYMBOLS[0]]
-            if other.m5_dir(minute + MIN)[0] != st.side:
+            if any(days[o].m5_dir(minute + first.e)[0] != st.side for o in symbols if o != s):
                 continue
             sig = days[s].signal(day, minute, st)
             if sig is not None:

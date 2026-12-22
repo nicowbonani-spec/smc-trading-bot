@@ -157,3 +157,35 @@ def test_exit_variants_pick_the_written_targets(side, exits, rr, expected):
         assert got is None
     else:
         assert got == tuple(None if x is None else pytest.approx(100 + side * 10 * x) for x in expected)
+
+
+@pytest.mark.parametrize("name", ["indizes", "fx", "gold"])
+def test_m15_setup_has_no_lookahead_and_respects_its_sessions(name):
+    from scripts.run_tjr_m15 import CFG as BIG, GROUPS
+    symbols, sessions = GROUPS[name]
+    n = 0
+    for seed in range(5):
+        shared = random_m1(seed, days=8)
+        m1 = {s: shared for s in symbols}           # same prices, so the markets agree
+        full = {s: IndexData(s, m1[s], BIG) for s in symbols}
+        for d in (date(2023, 6, 8), date(2023, 6, 9)):
+            for ses in sessions:
+                a, b = (pd.Timestamp(x) for x in ses.entry.bounds_utc(d))
+                for sig in day_signals(full, d, 0.95, symbols, ses):
+                    n += 1
+                    cut = {s: IndexData(s, m1[s][m1[s].index < sig.entry_time], BIG) for s in symbols}
+                    assert sig in day_signals(cut, d, 0.0, symbols, ses)
+                    assert a < sig.entry_time <= b and sig.entry_time.minute % 5 == 0
+                    assert sig.flip_time.minute % 15 == 0
+    assert n > 3
+
+
+def test_later_session_is_blocked_while_a_trade_is_open(monkeypatch):
+    import scripts.run_tjr_m15 as big
+    ts = lambda x: pd.Timestamp(f"2023-06-07 {x}", tz="UTC")  # noqa: E731
+    rows = {"london": ("08:00", "13:30"), "new_york": ("13:00", "14:00")}
+    monkeypatch.setattr(big, "backtest", lambda sigs, m, c: pd.DataFrame(
+        [dict(day=1, entry_time=ts(rows[sigs][0]), exit_time=ts(rows[sigs][1]))]))
+    assert big.run_group({"london": "london", "new_york": "new_york"}, {})["session"].tolist() == ["london"]
+    rows["london"] = ("08:00", "09:00")
+    assert len(big.run_group({"london": "london", "new_york": "new_york"}, {})) == 2
