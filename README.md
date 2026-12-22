@@ -152,3 +152,5 @@ python scripts/build_review_page.py     # reports/setup_review.html
 
 Exploratory exit variants of v4.1 (early partial profit, Nasdaq only) on 2019-2023, no proof: `python scripts/run_tjr_explore.py`,
 result in `reports/tjr_explore_exits.md`. All four failed.
+Same setup on M15/M5 for the indexes, EURUSD/GBPUSD and gold: `python scripts/run_tjr_m15.py`, result in
+`reports/tjr_m15.md`. All three groups failed (profit factor 0.61 to 0.64); no edge even without costs.
